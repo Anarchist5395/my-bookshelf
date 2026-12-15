@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="My Bookshelf" />
+  <meta name="theme-color" content="#181512" />
+  <title>My Virtual Bookshelf & Series Tracker</title>
+  <style>
+    :root {
+      --bg: #161311;
+      --surface: #221d19;
+      --surface-2: #2d2620;
+      --wood: #3d2817;
+      --wood-edge: #563820;
+      --text: #f5efe8;
+      --muted: #b5a89b;
+      --accent: #d98a3c;
+      --accent-soft: rgba(217, 138, 60, 0.16);
+      --green: #4fb477;
+      --blue: #5b9bd5;
+      --purple: #a77bd1;
+      --danger: #d9534f;
+      --border: rgba(255, 255, 255, 0.08);
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: calc(92px + env(safe-area-inset-bottom));
+      line-height: 1.4;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(22, 19, 17, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px 12px;
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+
+    .stats-pill {
+      font-size: 0.78rem;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .search-filter-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    input, select, textarea {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 16px; /* Prevents iOS zoom on focus */
+      font-family: inherit;
+      width: 100%;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .filter-select {
+      width: auto;
+      min-width: 118px;
+      font-size: 0.88rem;
+      padding: 9px 10px;
+    }
+
+    main {
+      padding: 14px 16px;
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    /* Series / Shelf Blocks */
+    .shelf-section {
+      margin-bottom: 24px;
+    }
+
+    .shelf-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+      gap: 8px;
+    }
+
+    .shelf-title {
+      font-size: 1.02rem;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .shelf-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .books-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(102px, 1fr));
+      gap: 12px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.22));
+      padding: 12px 12px 14px;
+      border-radius: var(--radius) var(--radius) 4px 4px;
+      border: 1px solid var(--border);
+      border-bottom: none;
+    }
+
+    .wooden-plank {
+      height: 12px;
+      background: linear-gradient(180deg, var(--wood-edge) 0%, var(--wood) 100%);
+      border-radius: 3px 3px 8px 8px;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
+    }
+
+    .book-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      cursor: pointer;
+      transition: transform 0.14s ease;
+    }
+
+    .book-card:active {
+      transform: scale(0.97);
+    }
+
+    .cover-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--surface-2);
+      box-shadow: 0 5px 12px rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .cover-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .fallback-cover {
+      width: 100%;
+      height: 100%;
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: linear-gradient(145deg, #3a2c24, #201915);
+      text-align: left;
+    }
+
+    .fallback-cover .fc-title {
+      font-size: 0.74rem;
+      font-weight: 700;
+      line-height: 1.2;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .fallback-cover .fc-author {
+      font-size: 0.65rem;
+      color: var(--muted);
+    }
+
+    .badge-num {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      background: rgba(20, 17, 15, 0.86);
+      color: var(--text);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+
+    .badge-status {
+      position: absolute;
+      bottom: 6px;
+      right: 6px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      color: #111;
+    }
+
+    .status-finished { background: var(--green); }
+    .status-reading { background: var(--accent); }
+    .status-unread { background: #d6cec4; }
+    .status-wishlist { background: var(--purple); color: #fff; }
+
+    .book-caption {
+      margin-top: 6px;
+    }
+
+    .book-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .book-sub {
+      font-size: 0.7rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Next Up Cards */
+    .next-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .next-cover {
+      width: 56px;
+      height: 84px;
+      border-radius: 6px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: var(--surface-2);
+    }
+
+    .next-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .next-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .next-series-name {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .next-book-title {
+      font-size: 0.98rem;
+      font-weight: 700;
+      margin: 2px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .progress-bar {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.09);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 7px 0 4px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--green);
+      border-radius: 999px;
+    }
+
+    .btn {
+      background: var(--accent);
+      color: #18130e;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-danger {
+      background: rgba(217, 83, 79, 0.16);
+      color: #ff8b87;
+      border: 1px solid rgba(217, 83, 79, 0.35);
+    }
+
+    .btn-sm {
+      padding: 7px 10px;
+      font-size: 0.8rem;
+    }
+
+    /* Bottom Navigation */
+    nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(24, 20, 18, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+      z-index: 30;
+    }
+
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 0.72rem;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 4px;
+      cursor: pointer;
+    }
+
+    .nav-btn.active {
+      color: var(--accent);
+    }
+
+    .nav-icon {
+      font-size: 1.2rem;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.74);
+      z-index: 50;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      background: var(--surface);
+      width: 100%;
+      max-width: 640px;
+      max-height: 90vh;
+      overflow-y: auto;
+      border-radius: 20px 20px 0 0;
+      padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .modal-header h2 {
+      margin: 0;
+      font-size: 1.1rem;
+    }
+
+    .form-grid {
+      display: grid;
+      gap: 10px;
+    }
+
+    .form-row-2 {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 10px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .ol-results {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .ol-item {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      background: var(--surface-2);
+      padding: 8px;
+      border-radius: 10px;
+      cursor: pointer;
+      border: 1px solid var(--border);
+    }
+
+    .ol-item img {
+      width: 38px;
+      height: 56px;
+      object-fit: cover;
+      border-radius: 4px;
+      background: #1a1614;
+      flex-shrink: 0;
+    }
+
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 18px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-top">
+      <h1>My Bookshelf</h1>
+      <span class="stats-pill" id="statsPill">0 books</span>
+    </div>
+    <div class="search-filter-row" id="filterBar">
+      <input type="search" id="searchInput" placeholder="Search title, author, series..." />
+      <select id="statusFilter" class="filter-select" aria-label="Filter by status">
+        <option value="all">All Owned</option>
+        <option value="unread">Unread</option>
+        <option value="reading">Reading</option>
+        <option value="finished">Finished</option>
+        <option value="wishlist">Wishlist</option>
+      </select>
+    </div>
+  </header>
+
+  <main id="appMain"></main>
+
+  <nav>
+    <button class="nav-btn active" data-tab="shelf">
+      <span class="nav-icon">📚</span>
+      <span>Shelf</span>
+    </button>
+    <button class="nav-btn" data-tab="next">
+      <span class="nav-icon">🔖</span>
+      <span>Next in Series</span>
+    </button>
+    <button class="nav-btn" data-tab="add">
+      <span class="nav-icon">➕</span>
+      <span>Add Book</span>
+    </button>
+    <button class="nav-btn" data-tab="backup">
+      <span class="nav-icon">💾</span>
+      <span>Backup</span>
+    </button>
+  </nav>
+
+  <!-- Edit / Quick Detail Modal -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modalHeading">Edit Book</h2>
+        <button class="btn btn-secondary btn-sm" id="closeModalBtn">Close</button>
+      </div>
+      <form id="editForm" class="form-grid">
+        <input type="hidden" id="editId" />
+        <div>
+          <label for="editTitle">Title</label>
+          <input type="text" id="editTitle" required />
+        </div>
+        <div>
+          <label for="editAuthor">Author</label>
+          <input type="text" id="editAuthor" required />
+        </div>
+        <div class="form-row-2">
+          <div>
+            <label for="editSeries">Series Name (leave blank if standalone)</label>
+            <input type="text" id="editSeries" placeholder="e.g. Fourth Wing" />
+          </div>
+          <div>
+            <label for="editSeriesNum">Book #</label>
+            <input type="number" step="0.5" id="editSeriesNum" placeholder="1" />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div>
+            <label for="editStatus">Status</label>
+            <select id="editStatus">
+              <option value="unread">Unread (Owned)</option>
+              <option value="reading">Currently Reading</option>
+              <option value="finished">Finished</option>
+              <option value="wishlist">Wishlist / To Buy</option>
+            </select>
+          </div>
+          <div>
+            <label for="editRating">Rating (0–5)</label>
+            <select id="editRating">
+              <option value="0">No rating</option>
+              <option value="5">★★★★★ (5)</option>
+              <option value="4">★★★★☆ (4)</option>
+              <option value="3">★★★☆☆ (3)</option>
+              <option value="2">★★☆☆☆ (2)</option>
+              <option value="1">★☆☆☆☆ (1)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="editCover">Cover Image URL (optional)</label>
+          <input type="url" id="editCover" placeholder="https://covers.openlibrary.org/..." />
+        </div>
+        <div>
+          <label for="editNotes">Notes / Tropes / Quotes</label>
+          <textarea id="editNotes" rows="2" placeholder="Dragon riders, slow burn, lent to friend..."></textarea>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:6px;">
+          <button type="submit" class="btn" style="flex:1;">Save Changes</button>
+          <button type="button" class="btn btn-danger" id="deleteBookBtn">Delete</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'virtual_bookshelf_v1';
+
+    const starterBooks = [
+      {
+        id: 'sample-1',
+        title: 'Fourth Wing',
+        author: 'Rebecca Yarros',
+        series: 'The Empyrean',
+        seriesNum: 1,
+        status: 'finished',
+        rating: 5,
+        cover: 'https://covers.openlibrary.org/b/isbn/9781649374042-M.jpg',
+        notes: 'Dragon riders, Basgiath War College'
+      },
+      {
+        id: 'sample-2',
+        title: 'Iron Flame',
+        author: 'Rebecca Yarros',
+        series: 'The Empyrean',
+        seriesNum: 2,
+        status: 'finished',
+        rating: 5,
+        cover: 'https://covers.openlibrary.org/b/isbn/9781649374172-M.jpg',
+        notes: ''
+      },
+      {
+        id: 'sample-3',
+        title: 'Onyx Storm',
+        author: 'Rebecca Yarros',
+        series: 'The Empyrean',
+        seriesNum: 3,
+        status: 'unread',
+        rating: 0,
+        cover: 'https://covers.openlibrary.org/b/isbn/9781649374189-M.jpg',
+        notes: 'Next up on my TBR'
+      }
+    ];
+
+    let books = loadBooks();
+    let activeTab = 'shelf';
+    let shelfGroupMode = 'series'; // 'series' or 'author'
+
+    function loadBooks() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(starterBooks));
+          return [...starterBooks];
+        }
+        return JSON.parse(raw);
+      } catch (e) {
+        return [...starterBooks];
+      }
+    }
+
+    function saveBooks() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
+      updateStats();
+    }
+
+    function updateStats() {
+      const owned = books.filter(b => b.status !== 'wishlist');
+      const finished = owned.filter(b => b.status === 'finished').length;
+      document.getElementById('statsPill').textContent = `${finished}/${owned.length} read`;
+    }
+
+    function escapeHtml(str = '') {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function statusLabel(status) {
+      return {
+        finished: 'Read',
+        reading: 'Reading',
+        unread: 'Unread',
+        wishlist: 'Wishlist'
+      }[status] || status;
+    }
+
+    function renderBookCard(book) {
+      const numBadge = book.seriesNum ? `<span class="badge-num">#${book.seriesNum}</span>` : '';
+      const statusBadge = `<span class="badge-status status-${book.status}">${statusLabel(book.status)}</span>`;
+      const coverHtml = book.cover
+        ? `<img src="${escapeHtml(book.cover)}" alt="${escapeHtml(book.title)}" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+           <div class="fallback-cover" style="display:none;">
+             <div class="fc-title">${escapeHtml(book.title)}</div>
+             <div class="fc-author">${escapeHtml(book.author)}</div>
+           </div>`
+        : `<div class="fallback-cover">
+             <div class="fc-title">${escapeHtml(book.title)}</div>
+             <div class="fc-author">${escapeHtml(book.author)}</div>
+           </div>`;
+
+      const subText = book.rating > 0
+        ? '★'.repeat(book.rating)
+        : book.author;
+
+      return `
+        <div class="book-card" onclick="openEditModal('${book.id}')">
+          <div class="cover-wrap">
+            ${coverHtml}
+            ${numBadge}
+            ${statusBadge}
+          </div>
+          <div class="book-caption">
+            <div class="book-title">${escapeHtml(book.title)}</div>
+            <div class="book-sub">${escapeHtml(subText)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderShelfTab() {
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const statusFilter = document.getElementById('statusFilter').value;
+
+      const filtered = books.filter(b => {
+        const matchesStatus = statusFilter === 'all'
+          ? b.status !== 'wishlist'
+          : b.status === statusFilter;
+        const haystack = `${b.title} ${b.author} ${b.series || ''} ${b.notes || ''}`.toLowerCase();
+        return matchesStatus && haystack.includes(query);
+      });
+
+      const toggleBar = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <span style="font-size:0.82rem; color:var(--muted);">Group shelves by:</span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-sm ${shelfGroupMode === 'series' ? '' : 'btn-secondary'}" onclick="setGroupMode('series')">Series</button>
+            <button class="btn btn-sm ${shelfGroupMode === 'author' ? '' : 'btn-secondary'}" onclick="setGroupMode('author')">Author</button>
+          </div>
+        </div>
+      `;
+
+      if (!filtered.length) {
+        return toggleBar + `<div class="empty-state">No books match this view. Tap <strong>Add Book</strong> below to stock your shelf.</div>`;
+      }
+
+      const groups = {};
+      filtered.forEach(book => {
+        const key = shelfGroupMode === 'series'
+          ? (book.series && book.series.trim() ? book.series.trim() : 'Standalone Books')
+          : (book.author && book.author.trim() ? book.author.trim() : 'Unknown Author');
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(book);
+      });
+
+      const sortedKeys = Object.keys(groups).sort((a, b) => {
+        if (a === 'Standalone Books') return 1;
+        if (b === 'Standalone Books') return -1;
+        return a.localeCompare(b);
+      });
+
+      const shelvesHtml = sortedKeys.map(groupName => {
+        const items = groups[groupName].sort((a, b) => (a.seriesNum || 999) - (b.seriesNum || 999));
+        const readCount = items.filter(i => i.status === 'finished').length;
+        return `
+          <section class="shelf-section">
+            <div class="shelf-header">
+              <h2 class="shelf-title">${escapeHtml(groupName)}</h2>
+              <span class="shelf-meta">${readCount}/${items.length} read</span>
+            </div>
+            <div class="books-row">
+              ${items.map(renderBookCard).join('')}
+            </div>
+            <div class="wooden-plank"></div>
+          </section>
+        `;
+      }).join('');
+
+      return toggleBar + shelvesHtml;
+    }
+
+    function renderNextTab() {
+      const seriesMap = {};
+      books.forEach(b => {
+        if (!b.series || !b.series.trim()) return;
+        const name = b.series.trim();
+        if (!seriesMap[name]) seriesMap[name] = [];
+        seriesMap[name].push(b);
+      });
+
+      const seriesNames = Object.keys(seriesMap).sort((a, b) => a.localeCompare(b));
+      if (!seriesNames.length) {
+        return `<div class="empty-state">No series tagged yet. Add a <strong>Series Name</strong> and <strong>Book #</strong> to any book to track what’s next.</div>`;
+      }
+
+      const cards = seriesNames.map(name => {
+        const list = seriesMap[name].sort((a, b) => (a.seriesNum || 999) - (b.seriesNum || 999));
+        const finishedCount = list.filter(b => b.status === 'finished').length;
+        const pct = Math.round((finishedCount / list.length) * 100);
+        const nextBook = list.find(b => b.status === 'reading') || list.find(b => b.status !== 'finished');
+
+        if (!nextBook) {
+          return `
+            <div class="next-card">
+              <div class="next-info">
+                <div class="next-series-name">${escapeHtml(name)}</div>
+                <div class="next-book-title">Series Complete (${finishedCount}/${list.length})</div>
+                <div class="progress-bar"><div class="progress-fill" style="width:100%;"></div></div>
+                <div class="shelf-meta">All logged books finished</div>
+              </div>
+            </div>
+          `;
+        }
+
+        const actionLabel = nextBook.status === 'wishlist' ? 'On Wishlist' : (nextBook.status === 'reading' ? 'Mark Finished' : 'Start Reading');
+        const nextStatus = nextBook.status === 'reading' ? 'finished' : (nextBook.status === 'unread' ? 'reading' : 'unread');
+
+        return `
+          <div class="next-card">
+            <div class="next-cover" onclick="openEditModal('${nextBook.id}')">
+              ${nextBook.cover ? `<img src="${escapeHtml(nextBook.cover)}" alt="" />` : ''}
+            </div>
+            <div class="next-info" onclick="openEditModal('${nextBook.id}')">
+              <div class="next-series-name">${escapeHtml(name)} • ${finishedCount}/${list.length} read</div>
+              <div class="next-book-title">${nextBook.seriesNum ? `#${nextBook.seriesNum} ` : ''}${escapeHtml(nextBook.title)}</div>
+              <div class="progress-bar"><div class="progress-fill" style="width:${pct}%;"></div></div>
+              <div class="shelf-meta">${nextBook.status === 'wishlist' ? 'Not owned yet (Wishlist)' : `By ${escapeHtml(nextBook.author)}`}</div>
+            </div>
+            <button class="btn btn-sm ${nextBook.status === 'wishlist' ? 'btn-secondary' : ''}" onclick="quickAdvance('${nextBook.id}', '${nextStatus}')">
+              ${actionLabel}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      return `<h2 style="font-size:1.05rem; margin:0 0 12px;">Next Up in Your Series</h2>` + cards;
+    }
+
+    function renderAddTab() {
+      return `
+        <div class="panel-card">
+          <h2 style="font-size:1.05rem; margin:0 0 8px;">1. Search Open Library for Cover & Info</h2>
+          <div style="display:flex; gap:8px;">
+            <input type="search" id="olQuery" placeholder="Title, author, or ISBN..." />
+            <button class="btn" type="button" onclick="searchOpenLibrary()">Search</button>
+          </div>
+          <div id="olResults" class="ol-results"></div>
+        </div>
+
+        <div class="panel-card">
+          <h2 style="font-size:1.05rem; margin:0 0 10px;">2. Book & Series Details</h2>
+          <form id="addBookForm" class="form-grid" onsubmit="handleAddBook(event)">
+            <div>
+              <label for="addTitle">Title *</label>
+              <input type="text" id="addTitle" required placeholder="Book title" />
+            </div>
+            <div>
+              <label for="addAuthor">Author *</label>
+              <input type="text" id="addAuthor" required placeholder="Author name" />
+            </div>
+            <div class="form-row-2">
+              <div>
+                <label for="addSeries">Series Name</label>
+                <input type="text" id="addSeries" placeholder="e.g. A Court of Thorns and Roses" />
+              </div>
+              <div>
+                <label for="addSeriesNum">Book #</label>
+                <input type="number" step="0.5" id="addSeriesNum" placeholder="1" />
+              </div>
+            </div>
+            <div>
+              <label for="addStatus">Shelf Status</label>
+              <select id="addStatus">
+                <option value="unread">Unread (Owned)</option>
+                <option value="reading">Currently Reading</option>
+                <option value="finished">Finished</option>
+                <option value="wishlist">Wishlist / Missing from Series</option>
+              </select>
+            </div>
+            <div>
+              <label for="addCover">Cover URL (auto-filled from search)</label>
+              <input type="url" id="addCover" placeholder="https://..." />
+            </div>
+            <div>
+              <label for="addNotes">Notes / Tropes</label>
+              <input type="text" id="addNotes" placeholder="Optional notes..." />
+            </div>
+            <button type="submit" class="btn" style="margin-top:4px;">Add to Bookshelf</button>
+          </form>
+        </div>
+      `;
+    }
+
+    function renderBackupTab() {
+      return `
+        <div class="panel-card">
+          <h2 style="font-size:1.05rem; margin:0 0 6px;">Protect Your Bookshelf Data</h2>
+          <p style="font-size:0.86rem; color:var(--muted); margin:0 0 14px;">
+            Your books are saved locally on this device. Because iOS Safari can occasionally clear offline site data if an app goes unused, export a backup file to your iPhone Files app after adding new books.
+          </p>
+          <div style="display:grid; gap:10px;">
+            <button class="btn" type="button" onclick="exportJson()">⬇️ Export Bookshelf Backup (.json)</button>
+            <label class="btn btn-secondary" style="cursor:pointer; text-align:center;">
+              ⬆️ Restore from Backup (.json)
+              <input type="file" accept=".json,application/json" style="display:none;" onchange="importJson(event)" />
+            </label>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const main = document.getElementById('appMain');
+      const filterBar = document.getElementById('filterBar');
+      filterBar.style.display = activeTab === 'shelf' ? 'flex' : 'none';
+
+      if (activeTab === 'shelf') main.innerHTML = renderShelfTab();
+      else if (activeTab === 'next') main.innerHTML = renderNextTab();
+      else if (activeTab === 'add') main.innerHTML = renderAddTab();
+      else if (activeTab === 'backup') main.innerHTML = renderBackupTab();
+
+      updateStats();
+    }
+
+    function setGroupMode(mode) {
+      shelfGroupMode = mode;
+      render();
+    }
+
+    function quickAdvance(id, nextStatus) {
+      const book = books.find(b => b.id === id);
+      if (!book) return;
+      book.status = nextStatus;
+      saveBooks();
+      render();
+    }
+
+    async function searchOpenLibrary() {
+      const q = document.getElementById('olQuery').value.trim();
+      const box = document.getElementById('olResults');
+      if (!q) return;
+      box.innerHTML = `<div style="font-size:0.84rem; color:var(--muted); padding:6px;">Searching Open Library...</div>`;
+
+      try {
+        const res = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=8`);
+        const data = await res.json();
+        if (!data.docs || !data.docs.length) {
+          box.innerHTML = `<div style="font-size:0.84rem; color:var(--muted); padding:6px;">No matches found. You can still enter details manually below.</div>`;
+          return;
+        }
+
+        window._olCache = data.docs.map(doc => {
+          const coverUrl = doc.cover_i
+            ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
+            : (doc.isbn && doc.isbn[0] ? `https://covers.openlibrary.org/b/isbn/${doc.isbn[0]}-M.jpg` : '');
+          return {
+            title: doc.title || '',
+            author: (doc.author_name && doc.author_name[0]) || '',
+            cover: coverUrl
+          };
+        });
+
+        box.innerHTML = window._olCache.map((item, idx) => `
+          <div class="ol-item" onclick="pickOlResult(${idx})">
+            ${item.cover ? `<img src="${escapeHtml(item.cover)}" alt="" />` : `<div style="width:38px;height:56px;background:#1a1614;border-radius:4px;"></div>`}
+            <div style="min-width:0; flex:1;">
+              <div style="font-size:0.86rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.title)}</div>
+              <div style="font-size:0.76rem; color:var(--muted);">${escapeHtml(item.author)}</div>
+            </div>
+            <span style="font-size:0.75rem; color:var(--accent); font-weight:700;">Use</span>
+          </div>
+        `).join('');
+      } catch (err) {
+        box.innerHTML = `<div style="font-size:0.84rem; color:#ff8b87; padding:6px;">Search failed—check internet connection or enter details manually below.</div>`;
+      }
+    }
+
+    function pickOlResult(idx) {
+      const item = window._olCache && window._olCache[idx];
+      if (!item) return;
+      document.getElementById('addTitle').value = item.title;
+      document.getElementById('addAuthor').value = item.author;
+      document.getElementById('addCover').value = item.cover;
+    }
+
+    function handleAddBook(e) {
+      e.preventDefault();
+      const numVal = document.getElementById('addSeriesNum').value;
+      const newBook = {
+        id: 'book-' + Date.now(),
+        title: document.getElementById('addTitle').value.trim(),
+        author: document.getElementById('addAuthor').value.trim(),
+        series: document.getElementById('addSeries').value.trim(),
+        seriesNum: numVal ? parseFloat(numVal) : null,
+        status: document.getElementById('addStatus').value,
+        rating: 0,
+        cover: document.getElementById('addCover').value.trim(),
+        notes: document.getElementById('addNotes').value.trim()
+      };
+      books.push(newBook);
+      saveBooks();
+      activeTab = 'shelf';
+      updateNavButtons();
+      render();
+    }
+
+    function openEditModal(id) {
+      const book = books.find(b => b.id === id);
+      if (!book) return;
+      document.getElementById('editId').value = book.id;
+      document.getElementById('editTitle').value = book.title;
+      document.getElementById('editAuthor').value = book.author;
+      document.getElementById('editSeries').value = book.series || '';
+      document.getElementById('editSeriesNum').value = book.seriesNum ?? '';
+      document.getElementById('editStatus').value = book.status;
+      document.getElementById('editRating').value = String(book.rating || 0);
+      document.getElementById('editCover').value = book.cover || '';
+      document.getElementById('editNotes').value = book.notes || '';
+      document.getElementById('editModal').classList.add('open');
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').classList.remove('open');
+    }
+
+    document.getElementById('closeModalBtn').addEventListener('click', closeEditModal);
+    document.getElementById('editModal').addEventListener('click', e => {
+      if (e.target.id === 'editModal') closeEditModal();
+    });
+
+    document.getElementById('editForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const id = document.getElementById('editId').value;
+      const book = books.find(b => b.id === id);
+      if (!book) return;
+      const numVal = document.getElementById('editSeriesNum').value;
+      book.title = document.getElementById('editTitle').value.trim();
+      book.author = document.getElementById('editAuthor').value.trim();
+      book.series = document.getElementById('editSeries').value.trim();
+      book.seriesNum = numVal ? parseFloat(numVal) : null;
+      book.status = document.getElementById('editStatus').value;
+      book.rating = parseInt(document.getElementById('editRating').value, 10) || 0;
+      book.cover = document.getElementById('editCover').value.trim();
+      book.notes = document.getElementById('editNotes').value.trim();
+      saveBooks();
+      closeEditModal();
+      render();
+    });
+
+    document.getElementById('deleteBookBtn').addEventListener('click', () => {
+      const id = document.getElementById('editId').value;
+      books = books.filter(b => b.id !== id);
+      saveBooks();
+      closeEditModal();
+      render();
+    });
+
+    function exportJson() {
+      const blob = new Blob([JSON.stringify(books, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `bookshelf-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function importJson(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed)) throw new Error('Invalid backup format');
+          books = parsed;
+          saveBooks();
+          activeTab = 'shelf';
+          updateNavButtons();
+          render();
+          alert(`Restored ${books.length} books!`);
+        } catch (err) {
+          alert('Could not read that JSON backup file.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function updateNavButtons() {
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === activeTab);
+      });
+    }
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.dataset.tab;
+        updateNavButtons();
+        render();
+      });
+    });
+
+    document.getElementById('searchInput').addEventListener('input', render);
+    document.getElementById('statusFilter').addEventListener('change', render);
+
+    render();
+  </script>
+</body>
+</html>
