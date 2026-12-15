@@ -8,6 +8,8 @@
   <meta name="apple-mobile-web-app-title" content="My Bookshelf" />
   <meta name="theme-color" content="#181512" />
   <title>My Virtual Bookshelf & Series Tracker</title>
+  <!-- Lightweight barcode scanner library for iOS Safari ISBN-13 / EAN-13 support -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <style>
     :root {
       --bg: #161311;
@@ -356,6 +358,35 @@
       font-size: 0.78rem;
     }
 
+    /* Camera Scanner */
+    .scanner-box {
+      margin-top: 10px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--accent);
+      background: #0e0c0a;
+      display: none;
+    }
+
+    .scanner-box.active {
+      display: block;
+    }
+
+    #qrReader {
+      width: 100%;
+    }
+
+    #qrReader video {
+      border-radius: 10px;
+      object-fit: cover;
+    }
+
+    .scanner-status {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
     /* Recommendations */
     .chip-row {
       display: flex;
@@ -465,288 +496,4 @@
 
     .modal-header {
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 14px;
-    }
-
-    .modal-header h2 {
-      margin: 0;
-      font-size: 1.1rem;
-    }
-
-    .form-grid {
-      display: grid;
-      gap: 10px;
-    }
-
-    .form-row-2 {
-      display: grid;
-      grid-template-columns: 2fr 1fr;
-      gap: 10px;
-    }
-
-    label {
-      display: block;
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-bottom: 4px;
-      font-weight: 600;
-    }
-
-    .ol-results {
-      display: grid;
-      gap: 8px;
-      margin-top: 10px;
-      max-height: 220px;
-      overflow-y: auto;
-    }
-
-    .ol-item {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      background: var(--surface-2);
-      padding: 8px;
-      border-radius: 10px;
-      cursor: pointer;
-      border: 1px solid var(--border);
-    }
-
-    .ol-item img {
-      width: 38px;
-      height: 56px;
-      object-fit: cover;
-      border-radius: 4px;
-      background: #1a1614;
-      flex-shrink: 0;
-    }
-
-    .panel-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
-      margin-bottom: 14px;
-    }
-
-    .empty-state {
-      text-align: center;
-      padding: 40px 18px;
-      color: var(--muted);
-    }
-  </style>
-</head>
-<body>
-
-  <header>
-    <div class="header-top">
-      <h1>My Bookshelf</h1>
-      <span class="stats-pill" id="statsPill">0 books</span>
-    </div>
-    <div class="search-filter-row" id="filterBar">
-      <input type="search" id="searchInput" placeholder="Search title, author, series..." />
-      <select id="statusFilter" class="filter-select" aria-label="Filter by status">
-        <option value="all">All Owned</option>
-        <option value="unread">Unread</option>
-        <option value="reading">Reading</option>
-        <option value="finished">Finished</option>
-        <option value="wishlist">Wishlist</option>
-      </select>
-    </div>
-  </header>
-
-  <main id="appMain"></main>
-
-  <nav>
-    <button class="nav-btn active" data-tab="shelf">
-      <span class="nav-icon">📚</span>
-      <span>Shelf</span>
-    </button>
-    <button class="nav-btn" data-tab="next">
-      <span class="nav-icon">🔖</span>
-      <span>Series</span>
-    </button>
-    <button class="nav-btn" data-tab="recs">
-      <span class="nav-icon">✨</span>
-      <span>For You</span>
-    </button>
-    <button class="nav-btn" data-tab="add">
-      <span class="nav-icon">➕</span>
-      <span>Add</span>
-    </button>
-    <button class="nav-btn" data-tab="backup">
-      <span class="nav-icon">💾</span>
-      <span>Backup</span>
-    </button>
-  </nav>
-
-  <!-- Edit / Quick Detail Modal -->
-  <div class="modal-backdrop" id="editModal">
-    <div class="modal-sheet">
-      <div class="modal-header">
-        <h2 id="modalHeading">Edit Book</h2>
-        <button class="btn btn-secondary btn-sm" id="closeModalBtn">Close</button>
-      </div>
-      <form id="editForm" class="form-grid">
-        <input type="hidden" id="editId" />
-        <div>
-          <label for="editTitle">Title</label>
-          <input type="text" id="editTitle" required />
-        </div>
-        <div>
-          <label for="editAuthor">Author</label>
-          <input type="text" id="editAuthor" required />
-        </div>
-        <div class="form-row-2">
-          <div>
-            <label for="editSeries">Series Name (leave blank if standalone)</label>
-            <input type="text" id="editSeries" placeholder="e.g. Fourth Wing" />
-          </div>
-          <div>
-            <label for="editSeriesNum">Book #</label>
-            <input type="number" step="0.5" id="editSeriesNum" placeholder="1" />
-          </div>
-        </div>
-        <div class="form-row-2">
-          <div>
-            <label for="editStatus">Status</label>
-            <select id="editStatus">
-              <option value="unread">Unread (Owned)</option>
-              <option value="reading">Currently Reading</option>
-              <option value="finished">Finished</option>
-              <option value="wishlist">Wishlist / To Buy</option>
-            </select>
-          </div>
-          <div>
-            <label for="editRating">Rating (0–5)</label>
-            <select id="editRating">
-              <option value="0">No rating</option>
-              <option value="5">★★★★★ (5)</option>
-              <option value="4">★★★★☆ (4)</option>
-              <option value="3">★★★☆☆ (3)</option>
-              <option value="2">★★☆☆☆ (2)</option>
-              <option value="1">★☆☆☆☆ (1)</option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <label for="editCover">Cover Image URL (optional)</label>
-          <input type="url" id="editCover" placeholder="https://covers.openlibrary.org/..." />
-        </div>
-        <div>
-          <label for="editNotes">Notes / Tropes / Genres (used for recommendations)</label>
-          <textarea id="editNotes" rows="2" placeholder="e.g. romantasy, fae, dragon riders, slow burn..."></textarea>
-        </div>
-        <div style="display:flex; gap:10px; margin-top:6px;">
-          <button type="submit" class="btn" style="flex:1;">Save Changes</button>
-          <button type="button" class="btn btn-danger" id="deleteBookBtn">Delete</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <script>
-    const STORAGE_KEY = 'virtual_bookshelf_v1';
-
-    const starterBooks = [
-      {
-        id: 'sample-1',
-        title: 'Fourth Wing',
-        author: 'Rebecca Yarros',
-        series: 'The Empyrean',
-        seriesNum: 1,
-        status: 'finished',
-        rating: 5,
-        cover: 'https://covers.openlibrary.org/b/isbn/9781649374042-M.jpg',
-        notes: 'romantasy, dragon riders, fantasy'
-      },
-      {
-        id: 'sample-2',
-        title: 'Iron Flame',
-        author: 'Rebecca Yarros',
-        series: 'The Empyrean',
-        seriesNum: 2,
-        status: 'finished',
-        rating: 5,
-        cover: 'https://covers.openlibrary.org/b/isbn/9781649374172-M.jpg',
-        notes: 'romantasy, dragons'
-      },
-      {
-        id: 'sample-3',
-        title: 'Onyx Storm',
-        author: 'Rebecca Yarros',
-        series: 'The Empyrean',
-        seriesNum: 3,
-        status: 'unread',
-        rating: 0,
-        cover: 'https://covers.openlibrary.org/b/isbn/9781649374189-M.jpg',
-        notes: 'Next up on my TBR'
-      }
-    ];
-
-    let books = loadBooks();
-    let activeTab = 'shelf';
-    let shelfGroupMode = 'series';
-    let recState = {
-      selectedSeed: null,
-      loading: false,
-      error: '',
-      results: [],
-      addedKeys: new Set()
-    };
-
-    function loadBooks() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(starterBooks));
-          return [...starterBooks];
-        }
-        return JSON.parse(raw);
-      } catch (e) {
-        return [...starterBooks];
-      }
-    }
-
-    function saveBooks() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
-      updateStats();
-    }
-
-    function updateStats() {
-      const owned = books.filter(b => b.status !== 'wishlist');
-      const finished = owned.filter(b => b.status === 'finished').length;
-      document.getElementById('statsPill').textContent = `${finished}/${owned.length} read`;
-    }
-
-    function escapeHtml(str = '') {
-      return String(str).replace(/[&<>"']/g, m => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[m]));
-    }
-
-    function normalizeTitle(t = '') {
-      return t.toLowerCase().replace(/[^a-z0-9]/g, '');
-    }
-
-    function statusLabel(status) {
-      return {
-        finished: 'Read',
-        reading: 'Reading',
-        unread: 'Unread',
-        wishlist: 'Wishlist'
-      }[status] || status;
-    }
-
-    function renderBookCard(book) {
-      const numBadge = book.seriesNum ? `<span class="badge-num">#${book.seriesNum}</span>` : '';
-      const statusBadge = `<span class="badge-status status-${book.status}">${statusLabel(book.status)}</span>`;
-      const coverHtml = book.cover
-        ? `<img src="${escapeHtml(book.cover)}" alt="${escapeHtml(book.title)}" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-           <div class="fallback-cover" style="display:none;">
-             <div class="fc-title">${escapeHtml(book.title)}</div>
-             <div class="fc-author">${escapeHtml(book.author)}</div>
-           </div>`
-        : `<div class="fallback-cover">
-             <div class="fc-title">${escapeHtml(book
+      justify-content: space-
