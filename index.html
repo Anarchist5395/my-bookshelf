@@ -182,6 +182,14 @@
       border-radius: 8px;
     }
 
+    .sort-select {
+      width: auto;
+      max-width: 190px;
+      font-size: 0.8rem;
+      padding: 6px 9px;
+      border-radius: 8px;
+    }
+
     .shelf-section {
       margin-bottom: 24px;
     }
@@ -260,6 +268,14 @@
       transform: translateY(-4px) scale(0.98);
     }
 
+    .spine-book-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      flex-shrink: 0;
+    }
+
     .spine-num {
       font-size: 0.65rem;
       font-weight: 800;
@@ -312,6 +328,32 @@
 
     .book-card:active {
       transform: scale(0.97);
+    }
+
+    .manual-move-controls {
+      display: flex;
+      justify-content: center;
+      gap: 5px;
+      margin-top: 5px;
+    }
+
+    .manual-move-controls button {
+      min-width: 28px;
+      min-height: 28px;
+      padding: 2px 7px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    [draggable="true"] {
+      cursor: grab;
+    }
+
+    .book-dragging {
+      opacity: 0.45;
     }
 
     .cover-wrap {
@@ -889,6 +931,7 @@
     let prefs = loadPrefs();
     let activeTab = 'shelf';
     let shelfGroupMode = 'series';
+    let draggedBookId = null;
     let html5QrScanner = null;
     let isScanning = false;
     let queuedScanBooks = [];
@@ -1026,6 +1069,99 @@
       }[status] || '#d6cec4';
     }
 
+    function bookShelfKey(book) {
+      return shelfGroupMode === 'series'
+        ? (book.series && book.series.trim() ? book.series.trim() : 'Standalone Books')
+        : (book.author && book.author.trim() ? book.author.trim() : 'Unknown Author');
+    }
+
+    function manualMoveControls(book) {
+      if ((prefs.sortMode || 'series') !== 'manual') return '';
+      const bookId = escapeHtml(book.id);
+      return `
+        <div class="manual-move-controls" aria-label="Reorder ${escapeHtml(book.title)}">
+          <button type="button" aria-label="Move ${escapeHtml(book.title)} left"
+            onclick="moveBookManually(this.dataset.bookId, -1, event)"
+            data-book-id="${bookId}">←</button>
+          <button type="button" aria-label="Move ${escapeHtml(book.title)} right"
+            onclick="moveBookManually(this.dataset.bookId, 1, event)"
+            data-book-id="${bookId}">→</button>
+        </div>`;
+    }
+
+    function beginBookDrag(event) {
+      if ((prefs.sortMode || 'series') !== 'manual') {
+        event.preventDefault();
+        return;
+      }
+      draggedBookId = event.currentTarget.dataset.bookId;
+      event.currentTarget.classList.add('book-dragging');
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', draggedBookId);
+    }
+
+    function allowBookDrop(event) {
+      if ((prefs.sortMode || 'series') !== 'manual') return;
+      const target = event.target.closest('[data-book-id]');
+      const dragged = books.find(book => book.id === draggedBookId);
+      const targetBook = books.find(book => book.id === target?.dataset.bookId);
+      if (!dragged || !targetBook || bookShelfKey(dragged) !== bookShelfKey(targetBook)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    }
+
+    function dropBook(event) {
+      if ((prefs.sortMode || 'series') !== 'manual') return;
+      const target = event.target.closest('[data-book-id]');
+      const targetId = target?.dataset.bookId;
+      if (!draggedBookId || !targetId || draggedBookId === targetId) return;
+
+      const dragged = books.find(book => book.id === draggedBookId);
+      const targetBook = books.find(book => book.id === targetId);
+      if (!dragged || !targetBook || bookShelfKey(dragged) !== bookShelfKey(targetBook)) return;
+
+      event.preventDefault();
+      reorderBooks(draggedBookId, targetId, 'before');
+    }
+
+    function endBookDrag(event) {
+      event.currentTarget.classList.remove('book-dragging');
+      draggedBookId = null;
+    }
+
+    function reorderBooks(bookId, targetId, position = 'before') {
+      if (bookId === targetId) return;
+      const previousBooks = [...books];
+      const sourceIndex = books.findIndex(book => book.id === bookId);
+      if (sourceIndex < 0) return;
+
+      const [book] = books.splice(sourceIndex, 1);
+      let targetIndex = books.findIndex(item => item.id === targetId);
+      if (targetIndex < 0) {
+        books = previousBooks;
+        return;
+      }
+      if (position === 'after') targetIndex++;
+      books.splice(targetIndex, 0, book);
+
+      if (!saveBooks()) books = previousBooks;
+      render();
+    }
+
+    function moveBookManually(bookId, direction, event) {
+      event?.stopPropagation();
+      if ((prefs.sortMode || 'series') !== 'manual') return;
+
+      const book = books.find(item => item.id === bookId);
+      if (!book) return;
+      const shelfBooks = books.filter(item => bookShelfKey(item) === bookShelfKey(book));
+      const currentIndex = shelfBooks.findIndex(item => item.id === bookId);
+      const target = shelfBooks[currentIndex + direction];
+      if (!target) return;
+
+      reorderBooks(bookId, target.id, direction < 0 ? 'before' : 'after');
+    }
+
     function renderBookCard(book) {
       const numBadge = book.seriesNum ? `<span class="badge-num">#${book.seriesNum}</span>` : '';
       const statusBadge = `<span class="badge-status status-${book.status}">${statusLabel(book.status)}</span>`;
@@ -1043,7 +1179,11 @@
       const subText = book.rating > 0 ? '★'.repeat(book.rating) : book.author;
 
       return `
-        <div class="book-card" onclick="openEditModal('${book.id}')">
+        <div class="book-card" data-book-id="${escapeHtml(book.id)}"
+          ${((prefs.sortMode || 'series') === 'manual') ? 'draggable="true"' : ''}
+          ondragstart="beginBookDrag(event)" ondragover="allowBookDrop(event)"
+          ondrop="dropBook(event)" ondragend="endBookDrag(event)"
+          onclick="openEditModal('${book.id}')">
           <div class="cover-wrap">
             ${coverHtml}
             ${numBadge}
@@ -1053,6 +1193,7 @@
             <div class="book-title">${escapeHtml(book.title)}</div>
             <div class="book-sub">${escapeHtml(subText)}</div>
           </div>
+          ${manualMoveControls(book)}
         </div>
       `;
     }
@@ -1064,15 +1205,21 @@
       const numText = book.seriesNum ? `#${book.seriesNum}` : '';
 
       return `
-        <div
-          class="book-spine"
-          style="width:${width}px; height:${height}px; background:${escapeHtml(bgColor)}; color:${fgColor};"
-          onclick="openEditModal('${book.id}')"
-          title="${escapeHtml(book.title)} (${book.pages ? book.pages + ' pp' : 'pages unset'})"
-        >
-          <span class="spine-num">${escapeHtml(numText || '•')}</span>
-          <span class="spine-title-vertical">${escapeHtml(book.title)}</span>
-          <span class="spine-status-dot" style="background:${statusDotColor(book.status)};"></span>
+        <div class="spine-book-item" data-book-id="${escapeHtml(book.id)}"
+          ${((prefs.sortMode || 'series') === 'manual') ? 'draggable="true"' : ''}
+          ondragstart="beginBookDrag(event)" ondragover="allowBookDrop(event)"
+          ondrop="dropBook(event)" ondragend="endBookDrag(event)">
+          <div
+            class="book-spine"
+            style="width:${width}px; height:${height}px; background:${escapeHtml(bgColor)}; color:${fgColor};"
+            onclick="openEditModal('${book.id}')"
+            title="${escapeHtml(book.title)} (${book.pages ? book.pages + ' pp' : 'pages unset'})"
+          >
+            <span class="spine-num">${escapeHtml(numText || '•')}</span>
+            <span class="spine-title-vertical">${escapeHtml(book.title)}</span>
+            <span class="spine-status-dot" style="background:${statusDotColor(book.status)};"></span>
+          </div>
+          ${manualMoveControls(book)}
         </div>
       `;
     }
@@ -1091,6 +1238,8 @@
 
       const viewMode = prefs.viewMode || 'covers';
       const theme = prefs.theme || 'oak';
+      const sortModes = ['series', 'title', 'author', 'year', 'newest', 'manual'];
+      const sortMode = sortModes.includes(prefs.sortMode) ? prefs.sortMode : 'series';
 
       const toolbarHtml = `
         <div class="shelf-toolbar">
@@ -1102,6 +1251,16 @@
           <div class="toolbar-group">
             <button class="btn btn-sm ${shelfGroupMode === 'series' ? '' : 'btn-secondary'}" onclick="setGroupMode('series')">Series</button>
             <button class="btn btn-sm ${shelfGroupMode === 'author' ? '' : 'btn-secondary'}" onclick="setGroupMode('author')">Author</button>
+            <label class="toolbar-label" for="shelfSort">Sort:</label>
+            <select id="shelfSort" class="sort-select" aria-label="Sort books"
+              onchange="setShelfSortMode(this.value)">
+              <option value="series" ${sortMode === 'series' ? 'selected' : ''}>Series order</option>
+              <option value="title" ${sortMode === 'title' ? 'selected' : ''}>Title A–Z</option>
+              <option value="author" ${sortMode === 'author' ? 'selected' : ''}>Author A–Z</option>
+              <option value="year" ${sortMode === 'year' ? 'selected' : ''}>Publication year</option>
+              <option value="newest" ${sortMode === 'newest' ? 'selected' : ''}>Recently added</option>
+              <option value="manual" ${sortMode === 'manual' ? 'selected' : ''}>Manual order</option>
+            </select>
             <select class="theme-select" aria-label="Bookcase theme" onchange="setBookcaseTheme(this.value)">
               <option value="oak" ${theme === 'oak' ? 'selected' : ''}>🪵 Oak</option>
               <option value="espresso" ${theme === 'espresso' ? 'selected' : ''}>☕ Espresso</option>
@@ -1116,11 +1275,9 @@
         return toolbarHtml + `<div class="empty-state">No books match this view. Tap <strong>Add</strong> below to stock your shelf.</div>`;
       }
 
-      const groups = {};
+      const groups = Object.create(null);
       filtered.forEach(book => {
-        const key = shelfGroupMode === 'series'
-          ? (book.series && book.series.trim() ? book.series.trim() : 'Standalone Books')
-          : (book.author && book.author.trim() ? book.author.trim() : 'Unknown Author');
+        const key = bookShelfKey(book);
         if (!groups[key]) groups[key] = [];
         groups[key].push(book);
       });
@@ -1132,7 +1289,28 @@
       });
 
       const shelvesHtml = sortedKeys.map(groupName => {
-        const items = groups[groupName].sort((a, b) => (a.seriesNum || 999) - (b.seriesNum || 999));
+        const items = [...groups[groupName]];
+        if (sortMode === 'series') {
+          items.sort((a, b) => {
+            const aNumber = a.seriesNum != null && a.seriesNum !== '' && Number.isFinite(Number(a.seriesNum))
+              ? Number(a.seriesNum)
+              : Infinity;
+            const bNumber = b.seriesNum != null && b.seriesNum !== '' && Number.isFinite(Number(b.seriesNum))
+              ? Number(b.seriesNum)
+              : Infinity;
+            return String(a.series || '').localeCompare(String(b.series || '')) ||
+              aNumber - bNumber ||
+              a.title.localeCompare(b.title);
+          });
+        } else if (sortMode === 'title') {
+          items.sort((a, b) => a.title.localeCompare(b.title));
+        } else if (sortMode === 'author') {
+          items.sort((a, b) => String(a.author || '').localeCompare(String(b.author || '')) || a.title.localeCompare(b.title));
+        } else if (sortMode === 'year') {
+          items.sort((a, b) => (Number(b.year) || 0) - (Number(a.year) || 0) || a.title.localeCompare(b.title));
+        } else if (sortMode === 'newest') {
+          items.sort((a, b) => books.indexOf(b) - books.indexOf(a));
+        }
         const readCount = items.filter(i => i.status === 'finished').length;
         const containerClass = viewMode === 'spines' ? 'spines-row' : 'books-row';
         const itemsHtml = viewMode === 'spines'
@@ -1145,6 +1323,7 @@
               <h2 class="shelf-title">${escapeHtml(groupName)}</h2>
               <span class="shelf-meta">${readCount}/${items.length} read</span>
             </div>
+            ${sortMode === 'manual' ? '<div class="shelf-meta">Drag books or use arrows to reorder this shelf.</div>' : ''}
             <div class="${containerClass}">
               ${itemsHtml}
             </div>
@@ -1754,6 +1933,13 @@
 
     function setGroupMode(mode) {
       shelfGroupMode = mode;
+      render();
+    }
+
+    function setShelfSortMode(mode) {
+      if (!['series', 'title', 'author', 'year', 'newest', 'manual'].includes(mode)) return;
+      prefs.sortMode = mode;
+      savePrefs();
       render();
     }
 
