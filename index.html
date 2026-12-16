@@ -1,1 +1,1806 @@
-index.html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="My Bookshelf" />
+  <meta name="theme-color" content="#181512" />
+  <title>My Virtual Bookshelf & Series Tracker</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <style>
+    :root {
+      --bg: #161311;
+      --surface: #221d19;
+      --surface-2: #2d2620;
+      --shelf-bg: linear-gradient(180deg, rgba(255,255,255,0.025), rgba(0,0,0,0.28));
+      --wood: #3d2817;
+      --wood-edge: #5a3b22;
+      --wood-shadow: rgba(0, 0, 0, 0.58);
+      --text: #f5efe8;
+      --muted: #b5a89b;
+      --accent: #d98a3c;
+      --accent-soft: rgba(217, 138, 60, 0.16);
+      --green: #4fb477;
+      --blue: #5b9bd5;
+      --purple: #a77bd1;
+      --danger: #d9534f;
+      --border: rgba(255, 255, 255, 0.08);
+      --radius: 14px;
+    }
+
+    body[data-theme="espresso"] {
+      --bg: #120e0c;
+      --surface: #1e1714;
+      --surface-2: #29201c;
+      --wood: #2b1910;
+      --wood-edge: #422719;
+      --accent: #e0964c;
+      --accent-soft: rgba(224, 150, 76, 0.18);
+    }
+
+    body[data-theme="forest"] {
+      --bg: #101714;
+      --surface: #18231e;
+      --surface-2: #213029;
+      --shelf-bg: linear-gradient(180deg, rgba(160, 210, 185, 0.03), rgba(0, 0, 0, 0.3));
+      --wood: #4c3321;
+      --wood-edge: #69472e;
+      --accent: #82c49c;
+      --accent-soft: rgba(130, 196, 156, 0.16);
+    }
+
+    body[data-theme="slate"] {
+      --bg: #11151c;
+      --surface: #19202b;
+      --surface-2: #222b3a;
+      --shelf-bg: linear-gradient(180deg, rgba(165, 195, 235, 0.03), rgba(0, 0, 0, 0.3));
+      --wood: #363d4a;
+      --wood-edge: #4e586b;
+      --accent: #7aa7e8;
+      --accent-soft: rgba(122, 167, 232, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: calc(92px + env(safe-area-inset-bottom));
+      line-height: 1.4;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: color-mix(in srgb, var(--bg) 92%, transparent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px 12px;
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+
+    .stats-pill {
+      font-size: 0.78rem;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .search-filter-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    input, select, textarea {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 16px;
+      font-family: inherit;
+      width: 100%;
+    }
+
+    input[type="color"] {
+      padding: 4px;
+      height: 40px;
+      cursor: pointer;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .filter-select {
+      width: auto;
+      min-width: 118px;
+      font-size: 0.88rem;
+      padding: 9px 10px;
+    }
+
+    main {
+      padding: 14px 16px;
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    .shelf-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .toolbar-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .theme-select {
+      width: auto;
+      font-size: 0.8rem;
+      padding: 6px 9px;
+      border-radius: 8px;
+    }
+
+    .shelf-section {
+      margin-bottom: 24px;
+    }
+
+    .shelf-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+      gap: 8px;
+    }
+
+    .shelf-title {
+      font-size: 1.02rem;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .shelf-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    /* Cover View */
+    .books-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(102px, 1fr));
+      gap: 12px;
+      background: var(--shelf-bg);
+      padding: 12px 12px 14px;
+      border-radius: var(--radius) var(--radius) 4px 4px;
+      border: 1px solid var(--border);
+      border-bottom: none;
+    }
+
+    /* Spine View */
+    .spines-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      background: var(--shelf-bg);
+      padding: 18px 12px 0;
+      min-height: 226px;
+      border-radius: var(--radius) var(--radius) 4px 4px;
+      border: 1px solid var(--border);
+      border-bottom: none;
+      scrollbar-width: none;
+    }
+
+    .spines-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .book-spine {
+      position: relative;
+      flex-shrink: 0;
+      border-radius: 5px 5px 2px 2px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 4px;
+      box-shadow:
+        inset 2px 0 3px rgba(255, 255, 255, 0.2),
+        inset -3px 0 5px rgba(0, 0, 0, 0.42),
+        0 4px 10px rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: transform 0.14s ease;
+      user-select: none;
+    }
+
+    .book-spine:active {
+      transform: translateY(-4px) scale(0.98);
+    }
+
+    .spine-num {
+      font-size: 0.65rem;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.28);
+      line-height: 1.2;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .spine-title-vertical {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-size: 0.72rem;
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: 0.01em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-height: 142px;
+      margin: auto 0;
+    }
+
+    .spine-status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+    }
+
+    .wooden-plank {
+      height: 13px;
+      background: linear-gradient(180deg, var(--wood-edge) 0%, var(--wood) 100%);
+      border-radius: 3px 3px 8px 8px;
+      box-shadow: 0 6px 14px var(--wood-shadow);
+    }
+
+    .book-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      cursor: pointer;
+      transition: transform 0.14s ease;
+    }
+
+    .book-card:active {
+      transform: scale(0.97);
+    }
+
+    .cover-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--surface-2);
+      box-shadow: 0 5px 12px rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .cover-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .fallback-cover {
+      width: 100%;
+      height: 100%;
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: linear-gradient(145deg, #3a2c24, #201915);
+      text-align: left;
+    }
+
+    .fallback-cover .fc-title {
+      font-size: 0.74rem;
+      font-weight: 700;
+      line-height: 1.2;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .fallback-cover .fc-author {
+      font-size: 0.65rem;
+      color: var(--muted);
+    }
+
+    .badge-num {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      background: rgba(20, 17, 15, 0.86);
+      color: var(--text);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+
+    .badge-status {
+      position: absolute;
+      bottom: 6px;
+      right: 6px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      color: #111;
+    }
+
+    .status-finished { background: var(--green); }
+    .status-reading { background: var(--accent); color: #14100c; }
+    .status-unread { background: #d6cec4; }
+    .status-wishlist { background: var(--purple); color: #fff; }
+
+    .book-caption {
+      margin-top: 6px;
+    }
+
+    .book-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .book-sub {
+      font-size: 0.7rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .next-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .next-cover {
+      width: 56px;
+      height: 84px;
+      border-radius: 6px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: var(--surface-2);
+    }
+
+    .next-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .next-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .next-series-name {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .next-book-title {
+      font-size: 0.98rem;
+      font-weight: 700;
+      margin: 2px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .progress-bar {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.09);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 7px 0 4px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--green);
+      border-radius: 999px;
+    }
+
+    .btn {
+      background: var(--accent);
+      color: #18130e;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-purple {
+      background: var(--purple);
+      color: #fff;
+    }
+
+    .btn-danger {
+      background: rgba(217, 83, 79, 0.16);
+      color: #ff8b87;
+      border: 1px solid rgba(217, 83, 79, 0.35);
+    }
+
+    .btn-sm {
+      padding: 7px 10px;
+      font-size: 0.78rem;
+    }
+
+    .scanner-box {
+      margin-top: 10px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--accent);
+      background: #0e0c0a;
+      display: none;
+    }
+
+    .scanner-box.active {
+      display: block;
+    }
+
+    #qrReader {
+      width: 100%;
+    }
+
+    #qrReader video {
+      border-radius: 10px;
+      object-fit: cover;
+    }
+
+    .scanner-status {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0 12px;
+    }
+
+    .seed-chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .seed-chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .rec-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      margin-bottom: 10px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .rec-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: color-mix(in srgb, var(--bg) 96%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
+      z-index: 30;
+    }
+
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 0.68rem;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 4px 2px;
+      cursor: pointer;
+    }
+
+    .nav-btn.active {
+      color: var(--accent);
+    }
+
+    .nav-icon {
+      font-size: 1.15rem;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.74);
+      z-index: 50;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      background: var(--surface);
+      width: 100%;
+      max-width: 640px;
+      max-height: 90vh;
+      overflow-y: auto;
+      border-radius: 20px 20px 0 0;
+      padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .modal-header h2 {
+      margin: 0;
+      font-size: 1.1rem;
+    }
+
+    .form-grid {
+      display: grid;
+      gap: 10px;
+    }
+
+    .form-row-2 {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 10px;
+    }
+
+    .form-row-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 10px;
+      align-items: end;
+    }
+
+    label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .ol-results {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .ol-item {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      background: var(--surface-2);
+      padding: 8px;
+      border-radius: 10px;
+      cursor: pointer;
+      border: 1px solid var(--border);
+    }
+
+    .ol-item img {
+      width: 38px;
+      height: 56px;
+      object-fit: cover;
+      border-radius: 4px;
+      background: #1a1614;
+      flex-shrink: 0;
+    }
+
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 18px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body data-theme="oak">
+
+  <header>
+    <div class="header-top">
+      <h1>My Bookshelf</h1>
+      <span class="stats-pill" id="statsPill">0 books</span>
+    </div>
+    <div class="search-filter-row" id="filterBar">
+      <input type="search" id="searchInput" placeholder="Search title, author, series..." />
+      <select id="statusFilter" class="filter-select" aria-label="Filter by status">
+        <option value="all">All Owned</option>
+        <option value="unread">Unread</option>
+        <option value="reading">Reading</option>
+        <option value="finished">Finished</option>
+        <option value="wishlist">Wishlist</option>
+      </select>
+    </div>
+  </header>
+
+  <main id="appMain"></main>
+
+  <nav>
+    <button class="nav-btn active" data-tab="shelf">
+      <span class="nav-icon">📚</span>
+      <span>Shelf</span>
+    </button>
+    <button class="nav-btn" data-tab="next">
+      <span class="nav-icon">🔖</span>
+      <span>Series</span>
+    </button>
+    <button class="nav-btn" data-tab="recs">
+      <span class="nav-icon">✨</span>
+      <span>For You</span>
+    </button>
+    <button class="nav-btn" data-tab="add">
+      <span class="nav-icon">➕</span>
+      <span>Add</span>
+    </button>
+    <button class="nav-btn" data-tab="backup">
+      <span class="nav-icon">💾</span>
+      <span>Backup</span>
+    </button>
+  </nav>
+
+  <!-- Edit / Quick Detail Modal -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modalHeading">Edit Book</h2>
+        <button class="btn btn-secondary btn-sm" id="closeModalBtn">Close</button>
+      </div>
+      <form id="editForm" class="form-grid">
+        <input type="hidden" id="editId" />
+        <div>
+          <label for="editTitle">Title</label>
+          <input type="text" id="editTitle" required />
+        </div>
+        <div>
+          <label for="editAuthor">Author</label>
+          <input type="text" id="editAuthor" required />
+        </div>
+        <div class="form-row-2">
+          <div>
+            <label for="editSeries">Series Name (leave blank if standalone)</label>
+            <input type="text" id="editSeries" placeholder="e.g. The Empyrean" />
+          </div>
+          <div>
+            <label for="editSeriesNum">Book #</label>
+            <input type="number" step="0.5" id="editSeriesNum" placeholder="1" />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div>
+            <label for="editStatus">Status</label>
+            <select id="editStatus">
+              <option value="unread">Unread (Owned)</option>
+              <option value="reading">Currently Reading</option>
+              <option value="finished">Finished</option>
+              <option value="wishlist">Wishlist / To Buy</option>
+            </select>
+          </div>
+          <div>
+            <label for="editRating">Rating (0–5)</label>
+            <select id="editRating">
+              <option value="0">No rating</option>
+              <option value="5">★★★★★ (5)</option>
+              <option value="4">★★★★☆ (4)</option>
+              <option value="3">★★★☆☆ (3)</option>
+              <option value="2">★★☆☆☆ (2)</option>
+              <option value="1">★☆☆☆☆ (1)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row-3">
+          <div>
+            <label for="editPages">Pages</label>
+            <input type="number" min="1" max="5000" id="editPages" placeholder="450" />
+          </div>
+          <div>
+            <label for="editSpineColor">Spine Color</label>
+            <input type="color" id="editSpineColor" value="#8c4a27" />
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" style="height:40px;" onclick="document.getElementById('editSpineColor').dataset.auto = '1'; applyAutoSpinePreview('edit');">Auto</button>
+        </div>
+        <div>
+          <label for="editCover">Cover Image URL (optional)</label>
+          <input type="url" id="editCover" placeholder="https://covers.openlibrary.org/..." />
+        </div>
+        <div>
+          <label for="editNotes">Notes / Tropes / Genres (used for recommendations)</label>
+          <textarea id="editNotes" rows="2" placeholder="e.g. romantasy, fae, dragon riders, slow burn..."></textarea>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:6px;">
+          <button type="submit" class="btn" style="flex:1;">Save Changes</button>
+          <button type="button" class="btn btn-danger" id="deleteBookBtn">Delete</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'virtual_bookshelf_v1';
+    const PREFS_KEY = 'virtual_bookshelf_prefs_v1';
+
+    const starterBooks = [
+      {
+        id: 'sample-1',
+        title: 'Fourth Wing',
+        author: 'Rebecca Yarros',
+        series: 'The Empyrean',
+        seriesNum: 1,
+        status: 'finished',
+        rating: 5,
+        pages: 517,
+        spineColor: '#7d3428',
+        cover: 'https://covers.openlibrary.org/b/isbn/9781649374042-M.jpg',
+        notes: 'romantasy, dragon riders, fantasy'
+      },
+      {
+        id: 'sample-2',
+        title: 'Iron Flame',
+        author: 'Rebecca Yarros',
+        series: 'The Empyrean',
+        seriesNum: 2,
+        status: 'finished',
+        rating: 5,
+        pages: 623,
+        spineColor: '#355c4a',
+        cover: 'https://covers.openlibrary.org/b/isbn/9781649374172-M.jpg',
+        notes: 'romantasy, dragons'
+      },
+      {
+        id: 'sample-3',
+        title: 'Onyx Storm',
+        author: 'Rebecca Yarros',
+        series: 'The Empyrean',
+        seriesNum: 3,
+        status: 'unread',
+        rating: 0,
+        pages: 544,
+        spineColor: '#374669',
+        cover: 'https://covers.openlibrary.org/b/isbn/9781649374189-M.jpg',
+        notes: 'Next up on my TBR'
+      }
+    ];
+
+    let books = loadBooks();
+    let prefs = loadPrefs();
+    let activeTab = 'shelf';
+    let shelfGroupMode = 'series';
+    let html5QrScanner = null;
+    let isScanning = false;
+
+    let recState = {
+      selectedSeed: null,
+      loading: false,
+      error: '',
+      results: [],
+      addedKeys: new Set()
+    };
+
+    function loadBooks() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(starterBooks));
+          return [...starterBooks];
+        }
+        return JSON.parse(raw);
+      } catch (e) {
+        return [...starterBooks];
+      }
+    }
+
+    function loadPrefs() {
+      try {
+        return JSON.parse(localStorage.getItem(PREFS_KEY)) || { viewMode: 'covers', theme: 'oak' };
+      } catch (e) {
+        return { viewMode: 'covers', theme: 'oak' };
+      }
+    }
+
+    function savePrefs() {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      document.body.setAttribute('data-theme', prefs.theme || 'oak');
+    }
+
+    function saveBooks() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
+      updateStats();
+    }
+
+    function updateStats() {
+      const owned = books.filter(b => b.status !== 'wishlist');
+      const finished = owned.filter(b => b.status === 'finished').length;
+      document.getElementById('statsPill').textContent = `${finished}/${owned.length} read`;
+    }
+
+    function escapeHtml(str = '') {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function normalizeTitle(t = '') {
+      return t.toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    /* Deterministic Spine Color & Contrast Helpers */
+    function autoSpineHex(seedStr = 'book') {
+      let hash = 0;
+      for (let i = 0; i < seedStr.length; i++) {
+        hash = seedStr.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      const hue = Math.abs(hash) % 360;
+      const sat = 42 + (Math.abs(hash >> 4) % 24);
+      const light = 28 + (Math.abs(hash >> 8) % 16);
+      return hslToHex(hue, sat, light);
+    }
+
+    function hslToHex(h, s, l) {
+      s /= 100;
+      l /= 100;
+      const a = s * Math.min(l, 1 - l);
+      const f = n => {
+        const k = (n + h / 30) % 12;
+        const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+        return Math.round(255 * color).toString(16).padStart(2, '0');
+      };
+      return `#${f(0)}${f(8)}${f(4)}`;
+    }
+
+    function getContrastTextColor(hex = '#4a3222') {
+      const clean = (hex || '#4a3222').replace('#', '');
+      if (clean.length !== 6) return '#f7f2ec';
+      const r = parseInt(clean.slice(0, 2), 16) / 255;
+      const g = parseInt(clean.slice(2, 4), 16) / 255;
+      const b = parseInt(clean.slice(4, 6), 16) / 255;
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      return lum > 0.42 ? '#16120f' : '#f8f3ed';
+    }
+
+    function applyAutoSpinePreview(prefix) {
+      const titleVal = document.getElementById(`${prefix}Title`)?.value || String(Date.now());
+      const inputEl = document.getElementById(`${prefix}SpineColor`);
+      if (inputEl) inputEl.value = autoSpineHex(titleVal);
+    }
+
+    function getSpineDimensions(book) {
+      const pages = Number(book.pages) || 320;
+      const clampedPages = Math.max(80, Math.min(1100, pages));
+      // Width scales from ~34px (thin) up to ~68px (thick)
+      const width = Math.round(34 + ((clampedPages - 80) / (1100 - 80)) * 34);
+      // Height scales gently from ~166px up to ~204px
+      const height = Math.round(166 + ((clampedPages - 80) / (1100 - 80)) * 38);
+      return { width, height };
+    }
+
+    function statusLabel(status) {
+      return {
+        finished: 'Read',
+        reading: 'Reading',
+        unread: 'Unread',
+        wishlist: 'Wishlist'
+      }[status] || status;
+    }
+
+    function statusDotColor(status) {
+      return {
+        finished: 'var(--green)',
+        reading: 'var(--accent)',
+        unread: '#d6cec4',
+        wishlist: 'var(--purple)'
+      }[status] || '#d6cec4';
+    }
+
+    function renderBookCard(book) {
+      const numBadge = book.seriesNum ? `<span class="badge-num">#${book.seriesNum}</span>` : '';
+      const statusBadge = `<span class="badge-status status-${book.status}">${statusLabel(book.status)}</span>`;
+      const coverHtml = book.cover
+        ? `<img src="${escapeHtml(book.cover)}" alt="${escapeHtml(book.title)}" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+           <div class="fallback-cover" style="display:none;">
+             <div class="fc-title">${escapeHtml(book.title)}</div>
+             <div class="fc-author">${escapeHtml(book.author)}</div>
+           </div>`
+        : `<div class="fallback-cover">
+             <div class="fc-title">${escapeHtml(book.title)}</div>
+             <div class="fc-author">${escapeHtml(book.author)}</div>
+           </div>`;
+
+      const subText = book.rating > 0 ? '★'.repeat(book.rating) : book.author;
+
+      return `
+        <div class="book-card" onclick="openEditModal('${book.id}')">
+          <div class="cover-wrap">
+            ${coverHtml}
+            ${numBadge}
+            ${statusBadge}
+          </div>
+          <div class="book-caption">
+            <div class="book-title">${escapeHtml(book.title)}</div>
+            <div class="book-sub">${escapeHtml(subText)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBookSpine(book) {
+      const bgColor = book.spineColor || autoSpineHex(book.id || book.title);
+      const fgColor = getContrastTextColor(bgColor);
+      const { width, height } = getSpineDimensions(book);
+      const numText = book.seriesNum ? `#${book.seriesNum}` : '';
+
+      return `
+        <div
+          class="book-spine"
+          style="width:${width}px; height:${height}px; background:${escapeHtml(bgColor)}; color:${fgColor};"
+          onclick="openEditModal('${book.id}')"
+          title="${escapeHtml(book.title)} (${book.pages ? book.pages + ' pp' : 'pages unset'})"
+        >
+          <span class="spine-num">${escapeHtml(numText || '•')}</span>
+          <span class="spine-title-vertical">${escapeHtml(book.title)}</span>
+          <span class="spine-status-dot" style="background:${statusDotColor(book.status)};"></span>
+        </div>
+      `;
+    }
+
+    function renderShelfTab() {
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const statusFilter = document.getElementById('statusFilter').value;
+
+      const filtered = books.filter(b => {
+        const matchesStatus = statusFilter === 'all'
+          ? b.status !== 'wishlist'
+          : b.status === statusFilter;
+        const haystack = `${b.title} ${b.author} ${b.series || ''} ${b.notes || ''}`.toLowerCase();
+        return matchesStatus && haystack.includes(query);
+      });
+
+      const viewMode = prefs.viewMode || 'covers';
+      const theme = prefs.theme || 'oak';
+
+      const toolbarHtml = `
+        <div class="shelf-toolbar">
+          <div class="toolbar-group">
+            <span class="toolbar-label">View:</span>
+            <button class="btn btn-sm ${viewMode === 'covers' ? '' : 'btn-secondary'}" onclick="setViewMode('covers')">Covers</button>
+            <button class="btn btn-sm ${viewMode === 'spines' ? '' : 'btn-secondary'}" onclick="setViewMode('spines')">Spines</button>
+          </div>
+          <div class="toolbar-group">
+            <button class="btn btn-sm ${shelfGroupMode === 'series' ? '' : 'btn-secondary'}" onclick="setGroupMode('series')">Series</button>
+            <button class="btn btn-sm ${shelfGroupMode === 'author' ? '' : 'btn-secondary'}" onclick="setGroupMode('author')">Author</button>
+            <select class="theme-select" aria-label="Bookcase theme" onchange="setBookcaseTheme(this.value)">
+              <option value="oak" ${theme === 'oak' ? 'selected' : ''}>🪵 Oak</option>
+              <option value="espresso" ${theme === 'espresso' ? 'selected' : ''}>☕ Espresso</option>
+              <option value="forest" ${theme === 'forest' ? 'selected' : ''}>🌿 Forest</option>
+              <option value="slate" ${theme === 'slate' ? 'selected' : ''}>🌌 Slate</option>
+            </select>
+          </div>
+        </div>
+      `;
+
+      if (!filtered.length) {
+        return toolbarHtml + `<div class="empty-state">No books match this view. Tap <strong>Add</strong> below to stock your shelf.</div>`;
+      }
+
+      const groups = {};
+      filtered.forEach(book => {
+        const key = shelfGroupMode === 'series'
+          ? (book.series && book.series.trim() ? book.series.trim() : 'Standalone Books')
+          : (book.author && book.author.trim() ? book.author.trim() : 'Unknown Author');
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(book);
+      });
+
+      const sortedKeys = Object.keys(groups).sort((a, b) => {
+        if (a === 'Standalone Books') return 1;
+        if (b === 'Standalone Books') return -1;
+        return a.localeCompare(b);
+      });
+
+      const shelvesHtml = sortedKeys.map(groupName => {
+        const items = groups[groupName].sort((a, b) => (a.seriesNum || 999) - (b.seriesNum || 999));
+        const readCount = items.filter(i => i.status === 'finished').length;
+        const containerClass = viewMode === 'spines' ? 'spines-row' : 'books-row';
+        const itemsHtml = viewMode === 'spines'
+          ? items.map(renderBookSpine).join('')
+          : items.map(renderBookCard).join('');
+
+        return `
+          <section class="shelf-section">
+            <div class="shelf-header">
+              <h2 class="shelf-title">${escapeHtml(groupName)}</h2>
+              <span class="shelf-meta">${readCount}/${items.length} read</span>
+            </div>
+            <div class="${containerClass}">
+              ${itemsHtml}
+            </div>
+            <div class="wooden-plank"></div>
+          </section>
+        `;
+      }).join('');
+
+      return toolbarHtml + shelvesHtml;
+    }
+
+    function setViewMode(mode) {
+      prefs.viewMode = mode;
+      savePrefs();
+      render();
+    }
+
+    function setBookcaseTheme(themeName) {
+      prefs.theme = themeName;
+      savePrefs();
+    }
+
+    function renderNextTab() {
+      const seriesMap = {};
+      books.forEach(b => {
+        if (!b.series || !b.series.trim()) return;
+        const name = b.series.trim();
+        if (!seriesMap[name]) seriesMap[name] = [];
+        seriesMap[name].push(b);
+      });
+
+      const seriesNames = Object.keys(seriesMap).sort((a, b) => a.localeCompare(b));
+      if (!seriesNames.length) {
+        return `<div class="empty-state">No series tagged yet. Add a <strong>Series Name</strong> and <strong>Book #</strong> to any book to track what’s next.</div>`;
+      }
+
+      const cards = seriesNames.map(name => {
+        const list = seriesMap[name].sort((a, b) => (a.seriesNum || 999) - (b.seriesNum || 999));
+        const finishedCount = list.filter(b => b.status === 'finished').length;
+        const pct = Math.round((finishedCount / list.length) * 100);
+        const nextBook = list.find(b => b.status === 'reading') || list.find(b => b.status !== 'finished');
+
+        if (!nextBook) {
+          return `
+            <div class="next-card">
+              <div class="next-info">
+                <div class="next-series-name">${escapeHtml(name)}</div>
+                <div class="next-book-title">Series Complete (${finishedCount}/${list.length})</div>
+                <div class="progress-bar"><div class="progress-fill" style="width:100%;"></div></div>
+                <div class="shelf-meta">All logged books finished</div>
+              </div>
+            </div>
+          `;
+        }
+
+        const actionLabel = nextBook.status === 'wishlist' ? 'On Wishlist' : (nextBook.status === 'reading' ? 'Mark Finished' : 'Start Reading');
+        const nextStatus = nextBook.status === 'reading' ? 'finished' : (nextBook.status === 'unread' ? 'reading' : 'unread');
+
+        return `
+          <div class="next-card">
+            <div class="next-cover" onclick="openEditModal('${nextBook.id}')">
+              ${nextBook.cover ? `<img src="${escapeHtml(nextBook.cover)}" alt="" />` : ''}
+            </div>
+            <div class="next-info" onclick="openEditModal('${nextBook.id}')">
+              <div class="next-series-name">${escapeHtml(name)} • ${finishedCount}/${list.length} read</div>
+              <div class="next-book-title">${nextBook.seriesNum ? `#${nextBook.seriesNum} ` : ''}${escapeHtml(nextBook.title)}</div>
+              <div class="progress-bar"><div class="progress-fill" style="width:${pct}%;"></div></div>
+              <div class="shelf-meta">${nextBook.status === 'wishlist' ? 'Not owned yet (Wishlist)' : `By ${escapeHtml(nextBook.author)}`}</div>
+            </div>
+            <button class="btn btn-sm ${nextBook.status === 'wishlist' ? 'btn-secondary' : ''}" onclick="quickAdvance('${nextBook.id}', '${nextStatus}')">
+              ${actionLabel}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      return `<h2 style="font-size:1.05rem; margin:0 0 12px;">Next Up in Your Series</h2>` + cards;
+    }
+
+    function buildRecommendationSeeds() {
+      const authorScores = {};
+      const subjectScores = {};
+      const stopWords = new Set(['book', 'books', 'next', 'read', 'tbr', 'series', 'with', 'from', 'that', 'this', 'have', 'lent', 'friend', 'copy', 'edition', 'vol', 'part']);
+
+      books.forEach(b => {
+        const weight = (b.rating ? b.rating * 2 : 1) + (b.status === 'finished' ? 2 : 0);
+        if (b.author && b.author.trim()) {
+          const a = b.author.trim();
+          authorScores[a] = (authorScores[a] || 0) + weight;
+        }
+        const tagSource = `${b.notes || ''} ${b.series || ''}`;
+        tagSource
+          .split(/[,;/\n]+/)
+          .map(s => s.trim().toLowerCase())
+          .filter(s => s.length >= 3 && !stopWords.has(s) && !/^\d+$/.test(s))
+          .forEach(tag => {
+            subjectScores[tag] = (subjectScores[tag] || 0) + weight;
+          });
+      });
+
+      const topAuthors = Object.entries(authorScores)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6)
+        .map(([value]) => ({ type: 'author', value, label: `✍️ ${value}` }));
+
+      const topSubjects = Object.entries(subjectScores)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6)
+        .map(([value]) => ({ type: 'subject', value, label: `🏷️ ${value}` }));
+
+      return [...topAuthors, ...topSubjects];
+    }
+
+    function renderRecsTab() {
+      const seeds = buildRecommendationSeeds();
+      if (!books.length) {
+        return `<div class="empty-state">Add a few books to your shelf first so I can recommend unread titles by your favorite authors and subjects.</div>`;
+      }
+
+      const activeSeed = recState.selectedSeed || (seeds[0] ? `${seeds[0].type}:${seeds[0].value}` : null);
+
+      const chipsHtml = seeds.map(s => {
+        const key = `${s.type}:${s.value}`;
+        const isActive = activeSeed === key;
+        return `<button class="seed-chip ${isActive ? 'active' : ''}" onclick="selectRecSeed('${s.type}', '${escapeHtml(s.value).replace(/'/g, "\\'")}')">${escapeHtml(s.label)}</button>`;
+      }).join('');
+
+      let bodyHtml = '';
+      if (recState.loading) {
+        bodyHtml = `<div class="empty-state">Searching Open Library for unread picks...</div>`;
+      } else if (recState.error) {
+        bodyHtml = `<div class="empty-state" style="color:#ff8b87;">${escapeHtml(recState.error)}</div>`;
+      } else if (!recState.results.length) {
+        bodyHtml = `<div class="empty-state">No new unread matches found for this filter. Try another author or subject tag above!</div>`;
+      } else {
+        bodyHtml = recState.results.map((item, idx) => {
+          const alreadyAdded = recState.addedKeys.has(item.key);
+          return `
+            <div class="rec-card">
+              <div class="next-cover">
+                ${item.cover ? `<img src="${escapeHtml(item.cover)}" alt="" loading="lazy" />` : ''}
+              </div>
+              <div class="next-info">
+                <div class="next-series-name">${escapeHtml(item.reason)}</div>
+                <div class="next-book-title">${escapeHtml(item.title)}</div>
+                <div class="shelf-meta">By ${escapeHtml(item.author)}${item.year ? ` • ${item.year}` : ''}</div>
+              </div>
+              <div class="rec-actions">
+                ${alreadyAdded
+                  ? `<span style="font-size:0.75rem; color:var(--green); font-weight:700;">✓ Added</span>`
+                  : `<button class="btn btn-purple btn-sm" onclick="addRecommendedBook(${idx}, 'wishlist')">+ Wishlist</button>
+                     <button class="btn btn-secondary btn-sm" onclick="addRecommendedBook(${idx}, 'unread')">+ Owned</button>`
+                }
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      return `
+        <div class="panel-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <h2 style="font-size:1.05rem; margin:0;">Recommended For You</h2>
+            <button class="btn btn-secondary btn-sm" onclick="refreshCurrentRecs()">Refresh</button>
+          </div>
+          <p style="font-size:0.82rem; color:var(--muted); margin:6px 0 8px;">
+            Based on your top-rated authors and notes/tropes. Books already on your shelf or wishlist are filtered out.
+          </p>
+          <div class="chip-row">${chipsHtml}</div>
+          <div style="display:flex; gap:8px;">
+            <input type="search" id="customTopicInput" placeholder="Or explore a mood/trope (e.g. romantasy, fae, cozy)..." />
+            <button class="btn btn-sm" type="button" onclick="searchCustomTopic()">Go</button>
+          </div>
+        </div>
+        ${bodyHtml}
+      `;
+    }
+
+    async function selectRecSeed(type, value) {
+      recState.selectedSeed = `${type}:${value}`;
+      recState.loading = true;
+      recState.error = '';
+      render();
+
+      const ownedTitles = new Set(books.map(b => normalizeTitle(b.title)));
+      const url = type === 'author'
+        ? `https://openlibrary.org/search.json?author=${encodeURIComponent(value)}&language=eng&limit=24`
+        : `https://openlibrary.org/search.json?q=${encodeURIComponent(value)}&language=eng&limit=24`;
+
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        const seenTitles = new Set();
+        const clean = [];
+
+        (data.docs || []).forEach(doc => {
+          const title = (doc.title || '').trim();
+          const norm = normalizeTitle(title);
+          if (!title || norm.length < 2) return;
+          if (ownedTitles.has(norm) || seenTitles.has(norm)) return;
+          if (/box set|summary|study guide|coloring book/i.test(title)) return;
+          seenTitles.add(norm);
+
+          const author = (doc.author_name && doc.author_name[0]) || (type === 'author' ? value : 'Unknown Author');
+          const cover = doc.cover_i
+            ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
+            : (doc.isbn && doc.isbn[0] ? `https://covers.openlibrary.org/b/isbn/${doc.isbn[0]}-M.jpg` : '');
+
+          clean.push({
+            key: doc.key || `${norm}-${author}`,
+            title,
+            author,
+            cover,
+            pages: doc.number_of_pages_median || null,
+            year: doc.first_publish_year || '',
+            reason: type === 'author' ? `More by ${value}` : `Matches "${value}"`,
+            tag: type === 'subject' ? value : ''
+          });
+        });
+
+        recState.results = clean.slice(0, 12);
+      } catch (err) {
+        recState.error = 'Could not load recommendations right now—check your internet connection.';
+        recState.results = [];
+      } finally {
+        recState.loading = false;
+        if (activeTab === 'recs') render();
+      }
+    }
+
+    function refreshCurrentRecs() {
+      const seeds = buildRecommendationSeeds();
+      const target = recState.selectedSeed || (seeds[0] ? `${seeds[0].type}:${seeds[0].value}` : null);
+      if (!target) return;
+      const [type, ...rest] = target.split(':');
+      selectRecSeed(type, rest.join(':'));
+    }
+
+    function searchCustomTopic() {
+      const val = document.getElementById('customTopicInput').value.trim();
+      if (!val) return;
+      selectRecSeed('subject', val);
+    }
+
+    function addRecommendedBook(idx, status) {
+      const item = recState.results[idx];
+      if (!item) return;
+      books.push({
+        id: 'book-' + Date.now(),
+        title: item.title,
+        author: item.author,
+        series: '',
+        seriesNum: null,
+        status,
+        rating: 0,
+        pages: item.pages || null,
+        spineColor: autoSpineHex(item.title),
+        cover: item.cover,
+        notes: item.tag || ''
+      });
+      recState.addedKeys.add(item.key);
+      saveBooks();
+      render();
+    }
+
+    async function toggleIsbnScanner() {
+      if (isScanning) {
+        await stopIsbnScanner();
+        return;
+      }
+
+      const box = document.getElementById('scannerBox');
+      const statusEl = document.getElementById('scannerStatus');
+      const btn = document.getElementById('scanToggleBtn');
+
+      if (typeof Html5Qrcode === 'undefined') {
+        statusEl.textContent = 'Barcode scanner library is still loading or offline. Try searching by title/ISBN below.';
+        return;
+      }
+
+      box.classList.add('active');
+      statusEl.textContent = 'Requesting rear camera access...';
+      btn.textContent = '⏹ Stop Camera';
+
+      try {
+        html5QrScanner = new Html5Qrcode('qrReader');
+        isScanning = true;
+
+        const config = {
+          fps: 10,
+          qrbox: { width: 250, height: 130 },
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.EAN_8,
+            Html5QrcodeSupportedFormats.UPC_A
+          ]
+        };
+
+        await html5QrScanner.start(
+          { facingMode: 'environment' },
+          config,
+          async (decodedText) => {
+            const digits = decodedText.replace(/[^0-9X]/gi, '');
+            if (digits.length === 10 || digits.length === 13) {
+              statusEl.textContent = `Scanned ISBN: ${digits} — looking up book...`;
+              await stopIsbnScanner();
+              const qInput = document.getElementById('olQuery');
+              if (qInput) {
+                qInput.value = digits;
+                searchOpenLibrary(true);
+              }
+            }
+          },
+          () => {}
+        );
+
+        statusEl.textContent = 'Hold the back-cover ISBN barcode steady inside the box.';
+      } catch (err) {
+        isScanning = false;
+        box.classList.remove('active');
+        btn.textContent = '📷 Scan ISBN Barcode';
+        statusEl.textContent = 'Camera access denied or unavailable. Make sure Safari has camera permission and you are on HTTPS.';
+      }
+    }
+
+    async function stopIsbnScanner() {
+      const box = document.getElementById('scannerBox');
+      const btn = document.getElementById('scanToggleBtn');
+      if (html5QrScanner && isScanning) {
+        try {
+          await html5QrScanner.stop();
+          await html5QrScanner.clear();
+        } catch (e) {}
+      }
+      isScanning = false;
+      html5QrScanner = null;
+      if (box) box.classList.remove('active');
+      if (btn) btn.textContent = '📷 Scan ISBN Barcode';
+    }
+
+    function renderAddTab() {
+      const defaultColor = autoSpineHex('new-book-' + books.length);
+      return `
+        <div class="panel-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+            <h2 style="font-size:1.05rem; margin:0;">1. Scan or Search Open Library</h2>
+            <button class="btn btn-sm" type="button" id="scanToggleBtn" onclick="toggleIsbnScanner()">📷 Scan ISBN Barcode</button>
+          </div>
+          <div id="scannerBox" class="scanner-box">
+            <div id="qrReader"></div>
+          </div>
+          <div id="scannerStatus" class="scanner-status">Scan the back-cover barcode or search by title, author, or ISBN.</div>
+
+          <div style="display:flex; gap:8px; margin-top:10px;">
+            <input type="search" id="olQuery" placeholder="Title, author, or ISBN..." />
+            <button class="btn" type="button" onclick="searchOpenLibrary(false)">Search</button>
+          </div>
+          <div id="olResults" class="ol-results"></div>
+        </div>
+
+        <div class="panel-card">
+          <h2 style="font-size:1.05rem; margin:0 0 10px;">2. Book & Spine Details</h2>
+          <form id="addBookForm" class="form-grid" onsubmit="handleAddBook(event)">
+            <div>
+              <label for="addTitle">Title *</label>
+              <input type="text" id="addTitle" required placeholder="Book title" />
+            </div>
+            <div>
+              <label for="addAuthor">Author *</label>
+              <input type="text" id="addAuthor" required placeholder="Author name" />
+            </div>
+            <div class="form-row-2">
+              <div>
+                <label for="addSeries">Series Name</label>
+                <input type="text" id="addSeries" placeholder="e.g. A Court of Thorns and Roses" />
+              </div>
+              <div>
+                <label for="addSeriesNum">Book #</label>
+                <input type="number" step="0.5" id="addSeriesNum" placeholder="1" />
+              </div>
+            </div>
+            <div class="form-row-3">
+              <div>
+                <label for="addPages">Pages (Spine Width)</label>
+                <input type="number" min="1" max="5000" id="addPages" placeholder="320" />
+              </div>
+              <div>
+                <label for="addSpineColor">Spine Color</label>
+                <input type="color" id="addSpineColor" value="${defaultColor}" />
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" style="height:40px;" onclick="applyAutoSpinePreview('add')">Auto</button>
+            </div>
+            <div>
+              <label for="addStatus">Shelf Status</label>
+              <select id="addStatus">
+                <option value="unread">Unread (Owned)</option>
+                <option value="reading">Currently Reading</option>
+                <option value="finished">Finished</option>
+                <option value="wishlist">Wishlist / Missing from Series</option>
+              </select>
+            </div>
+            <div>
+              <label for="addCover">Cover URL (auto-filled from search)</label>
+              <input type="url" id="addCover" placeholder="https://..." />
+            </div>
+            <div>
+              <label for="addNotes">Notes / Tropes / Genres (comma-separated for recommendations)</label>
+              <input type="text" id="addNotes" placeholder="e.g. romantasy, fae, slow burn" />
+            </div>
+            <button type="submit" class="btn" style="margin-top:4px;">Add to Bookshelf</button>
+          </form>
+        </div>
+      `;
+    }
+
+    function renderBackupTab() {
+      return `
+        <div class="panel-card">
+          <h2 style="font-size:1.05rem; margin:0 0 6px;">Protect Your Bookshelf Data</h2>
+          <p style="font-size:0.86rem; color:var(--muted); margin:0 0 14px;">
+            Your books are saved locally on this device. Because iOS Safari can occasionally clear offline site data if an app goes unused, export a backup file to your iPhone Files app after adding new books.
+          </p>
+          <div style="display:grid; gap:10px;">
+            <button class="btn" type="button" onclick="exportJson()">⬇️ Export Bookshelf Backup (.json)</button>
+            <label class="btn btn-secondary" style="cursor:pointer; text-align:center;">
+              ⬆️ Restore from Backup (.json)
+              <input type="file" accept=".json,application/json" style="display:none;" onchange="importJson(event)" />
+            </label>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const main = document.getElementById('appMain');
+      const filterBar = document.getElementById('filterBar');
+      filterBar.style.display = activeTab === 'shelf' ? 'flex' : 'none';
+
+      if (activeTab === 'shelf') main.innerHTML = renderShelfTab();
+      else if (activeTab === 'next') main.innerHTML = renderNextTab();
+      else if (activeTab === 'recs') main.innerHTML = renderRecsTab();
+      else if (activeTab === 'add') main.innerHTML = renderAddTab();
+      else if (activeTab === 'backup') main.innerHTML = renderBackupTab();
+
+      updateStats();
+    }
+
+    function setGroupMode(mode) {
+      shelfGroupMode = mode;
+      render();
+    }
+
+    function quickAdvance(id, nextStatus) {
+      const book = books.find(b => b.id === id);
+      if (!book) return;
+      book.status = nextStatus;
+      saveBooks();
+      render();
+    }
+
+    async function searchOpenLibrary(autoPickFirst = false) {
+      const q = document.getElementById('olQuery').value.trim();
+      const box = document.getElementById('olResults');
+      if (!q) return;
+      box.innerHTML = `<div style="font-size:0.84rem; color:var(--muted); padding:6px;">Searching Open Library...</div>`;
+
+      const isIsbn = /^[0-9]{10,13}$/.test(q.replace(/[^0-9]/g, ''));
+      const queryParam = isIsbn ? `isbn=${encodeURIComponent(q.replace(/[^0-9]/g, ''))}` : `q=${encodeURIComponent(q)}`;
+
+      try {
+        const res = await fetch(`https://openlibrary.org/search.json?${queryParam}&limit=8`);
+        const data = await res.json();
+        if (!data.docs || !data.docs.length) {
+          box.innerHTML = `<div style="font-size:0.84rem; color:var(--muted); padding:6px;">No matches found for "${escapeHtml(q)}". Try searching by book title instead, or enter details manually below.</div>`;
+          return;
+        }
+
+        window._olCache = data.docs.map(doc => {
+          const cleanIsbn = isIsbn ? q.replace(/[^0-9]/g, '') : (doc.isbn && doc.isbn[0]);
+          const coverUrl = doc.cover_i
+            ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
+            : (cleanIsbn ? `https://covers.openlibrary.org/b/isbn/${cleanIsbn}-M.jpg` : '');
+          const subjects = (doc.subject || []).slice(0, 3).join(', ');
+          return {
+            title: doc.title || '',
+            author: (doc.author_name && doc.author_name[0]) || '',
+            cover: coverUrl,
+            pages: doc.number_of_pages_median || '',
+            subjects
+          };
+        });
+
+        box.innerHTML = window._olCache.map((item, idx) => `
+          <div class="ol-item" onclick="pickOlResult(${idx})">
+            ${item.cover ? `<img src="${escapeHtml(item.cover)}" alt="" />` : `<div style="width:38px;height:56px;background:#1a1614;border-radius:4px;"></div>`}
+            <div style="min-width:0; flex:1;">
+              <div style="font-size:0.86rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.title)}</div>
+              <div style="font-size:0.76rem; color:var(--muted);">${escapeHtml(item.author)}${item.pages ? ` • ${item.pages} pp` : ''}</div>
+            </div>
+            <span style="font-size:0.75rem; color:var(--accent); font-weight:700;">Use</span>
+          </div>
+        `).join('');
+
+        if (autoPickFirst && window._olCache.length > 0) {
+          pickOlResult(0);
+          const statusEl = document.getElementById('scannerStatus');
+          if (statusEl) statusEl.textContent = `Loaded "${window._olCache[0].title}" — add Series Name / Book # below if needed.`;
+        }
+      } catch (err) {
+        box.innerHTML = `<div style="font-size:0.84rem; color:#ff8b87; padding:6px;">Search failed—check internet connection or enter details manually below.</div>`;
+      }
+    }
+
+    function pickOlResult(idx) {
+      const item = window._olCache && window._olCache[idx];
+      if (!item) return;
+      document.getElementById('addTitle').value = item.title;
+      document.getElementById('addAuthor').value = item.author;
+      document.getElementById('addCover').value = item.cover;
+      if (item.pages) document.getElementById('addPages').value = item.pages;
+      document.getElementById('addSpineColor').value = autoSpineHex(item.title);
+      if (item.subjects && !document.getElementById('addNotes').value) {
+        document.getElementById('addNotes').value = item.subjects;
+      }
+    }
+
+    function handleAddBook(e) {
+      e.preventDefault();
+      const numVal = document.getElementById('addSeriesNum').value;
+      const pagesVal = document.getElementById('addPages').value;
+      const titleVal = document.getElementById('addTitle').value.trim();
+      const newBook = {
+        id: 'book-' + Date.now(),
+        title: titleVal,
+        author: document.getElementById('addAuthor').value.trim(),
+        series: document.getElementById('addSeries').value.trim(),
+        seriesNum: numVal ? parseFloat(numVal) : null,
+        status: document.getElementById('addStatus').value,
+        rating: 0,
+        pages: pagesVal ? parseInt(pagesVal, 10) : null,
+        spineColor: document.getElementById('addSpineColor').value || autoSpineHex(titleVal),
+        cover: document.getElementById('addCover').value.trim(),
+        notes: document.getElementById('addNotes').value.trim()
+      };
+      books.push(newBook);
+      recState.selectedSeed = null;
+      saveBooks();
+      activeTab = 'shelf';
+      updateNavButtons();
+      render();
+    }
+
+    function openEditModal(id) {
+      const book = books.find(b => b.id === id);
+      if (!book) return;
+      document.getElementById('editId').value = book.id;
+      document.getElementById('editTitle').value = book.title;
+      document.getElementById('editAuthor').value = book.author;
+      document.getElementById('editSeries').value = book.series || '';
+      document.getElementById('editSeriesNum').value = book.seriesNum ?? '';
+      document.getElementById('editStatus').value = book.status;
+      document.getElementById('editRating').value = String(book.rating || 0);
+      document.getElementById('editPages').value = book.pages ?? '';
+      document.getElementById('editSpineColor').value = book.spineColor || autoSpineHex(book.id || book.title);
+      document.getElementById('editCover').value = book.cover || '';
+      document.getElementById('editNotes').value = book.notes || '';
+      document.getElementById('editModal').classList.add('open');
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').classList.remove('open');
+    }
+
+    document.getElementById('closeModalBtn').addEventListener('click', closeEditModal);
+    document.getElementById('editModal').addEventListener('click', e => {
+      if (e.target.id === 'editModal') closeEditModal();
+    });
+
+    document.getElementById('editForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const id = document.getElementById('editId').value;
+      const book = books.find(b => b.id === id);
+      if (!book) return;
+      const numVal = document.getElementById('editSeriesNum').value;
+      const pagesVal = document.getElementById('editPages').value;
+      book.title = document.getElementById('editTitle').value.trim();
+      book.author = document.getElementById('editAuthor').value.trim();
+      book.series = document.getElementById('editSeries').value.trim();
+      book.seriesNum = numVal ? parseFloat(numVal) : null;
+      book.status = document.getElementById('editStatus').value;
+      book.rating = parseInt(document.getElementById('editRating').value, 10) || 0;
+      book.pages = pagesVal ? parseInt(pagesVal, 10) : null;
+      book.spineColor = document.getElementById('editSpineColor').value || autoSpineHex(book.id || book.title);
+      book.cover = document.getElementById('editCover').value.trim();
+      book.notes = document.getElementById('editNotes').value.trim();
+      recState.selectedSeed = null;
+      saveBooks();
+      closeEditModal();
+      render();
+    });
+
+    document.getElementById('deleteBookBtn').addEventListener('click', () => {
+      const id = document.getElementById('editId').value;
+      books = books.filter(b => b.id !== id);
+      recState.selectedSeed = null;
+      saveBooks();
+      closeEditModal();
+      render();
+    });
+
+    function exportJson() {
+      const blob = new Blob([JSON.stringify(books, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `bookshelf-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function importJson(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed)) throw new Error('Invalid backup format');
+          books = parsed;
+          recState.selectedSeed = null;
+          saveBooks();
+          activeTab = 'shelf';
+          updateNavButtons();
+          render();
+          alert(`Restored ${books.length} books!`);
+        } catch (err) {
+          alert('Could not read that JSON backup file.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function updateNavButtons() {
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === activeTab);
+      });
+    }
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (isScanning && btn.dataset.tab !== 'add') {
+          await stopIsbnScanner();
+        }
+        activeTab = btn.dataset.tab;
+        updateNavButtons();
+        render();
+        if (activeTab === 'recs' && !recState.selectedSeed && books.length) {
+          refreshCurrentRecs();
+        }
+      });
+    });
+
+    document.getElementById('searchInput').addEventListener('input', render);
+    document.getElementById('statusFilter').addEventListener('change', render);
+
+    document.body.setAttribute('data-theme', prefs.theme || 'oak');
+    render();
+  </script>
+</body>
+</html>
