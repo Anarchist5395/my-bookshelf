@@ -1,0 +1,17 @@
+{
+  "name": "My Bookshelf",
+  "short_name": "Bookshelf",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#161311",
+  "theme_color": "#181512",
+  "icons": [
+    {
+      "src": "./bookshelf-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -6,7 +6,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="My Bookshelf" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#181512" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <title>My Virtual Bookshelf & Series Tracker</title>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <style>
@@ -889,6 +891,11 @@
     let shelfGroupMode = 'series';
     let html5QrScanner = null;
     let isScanning = false;
+    let queuedScanBooks = [];
+    let pendingIsbnLookups = [];
+    let pendingIsbnSet = new Set();
+    let processedIsbnSet = new Set();
+    let isProcessingIsbnQueue = false;
 
     let recState = {
       selectedSeed: null,
@@ -925,8 +932,14 @@
     }
 
     function saveBooks() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
-      updateStats();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
+        updateStats();
+        return true;
+      } catch (error) {
+        alert('The bookshelf could not be saved in this browser. Export a backup and check available device storage.');
+        return false;
+      }
     }
 
     function updateStats() {
@@ -1433,16 +1446,10 @@
         await html5QrScanner.start(
           { facingMode: 'environment' },
           config,
-          async (decodedText) => {
+          decodedText => {
             const digits = decodedText.replace(/[^0-9X]/gi, '');
             if (digits.length === 10 || digits.length === 13) {
-              statusEl.textContent = `Scanned ISBN: ${digits} — looking up book...`;
-              await stopIsbnScanner();
-              const qInput = document.getElementById('olQuery');
-              if (qInput) {
-                qInput.value = digits;
-                searchOpenLibrary(true);
-              }
+              enqueueScannedIsbn(digits);
             }
           },
           () => {}
@@ -1472,6 +1479,125 @@
       if (btn) btn.textContent = '📷 Scan ISBN Barcode';
     }
 
+    function enqueueScannedIsbn(isbn) {
+      const statusEl = document.getElementById('scannerStatus');
+      if (processedIsbnSet.has(isbn) || pendingIsbnSet.has(isbn)) {
+        if (statusEl) statusEl.textContent = `ISBN ${isbn} was already scanned in this session.`;
+        return;
+      }
+
+      pendingIsbnLookups.push(isbn);
+      pendingIsbnSet.add(isbn);
+      renderScanQueue();
+      processScannedIsbnQueue();
+    }
+
+    async function processScannedIsbnQueue() {
+      if (isProcessingIsbnQueue) return;
+      isProcessingIsbnQueue = true;
+      renderScanQueue();
+
+      try {
+        while (pendingIsbnLookups.length) {
+          const isbn = pendingIsbnLookups.shift();
+          const statusEl = document.getElementById('scannerStatus');
+          const queryInput = document.getElementById('olQuery');
+
+          try {
+            if (queryInput) queryInput.value = isbn;
+            if (statusEl) statusEl.textContent = `Looking up ISBN ${isbn}...`;
+
+            const results = await searchOpenLibrary();
+            const item = results[0];
+            if (!item) {
+              if (statusEl) statusEl.textContent = `No book found for ISBN ${isbn}. You can scan it again or search manually.`;
+              continue;
+            }
+
+            processedIsbnSet.add(isbn);
+            const identity = bookIdentity(item);
+            const scannedIsbn = item.isbn || isbn;
+            const normalizedIsbn = scannedIsbn.replace(/[^0-9X]/gi, '').toUpperCase();
+            const isDuplicate = [...books, ...queuedScanBooks].some(book => {
+              const bookIsbn = String(book.isbn || '').replace(/[^0-9X]/gi, '').toUpperCase();
+              return (normalizedIsbn && bookIsbn === normalizedIsbn) || bookIdentity(book) === identity;
+            });
+
+            if (isDuplicate) {
+              if (statusEl) statusEl.textContent = `"${item.title}" is already on your shelf or in the scan queue.`;
+              continue;
+            }
+
+            queuedScanBooks.push({
+              id: `book-${Date.now()}-${queuedScanBooks.length}`,
+              title: item.title,
+              author: item.author,
+              series: '',
+              seriesNum: null,
+              status: 'unread',
+              rating: 0,
+              pages: item.pages || null,
+              spineColor: autoSpineHex(item.title),
+              cover: item.cover || '',
+              notes: item.subjects || '',
+              isbn: scannedIsbn,
+              series: item.series || '',
+              seriesNum: item.seriesNum ?? null,
+              year: item.year || '',
+              publisher: item.publisher || ''
+            });
+            if (statusEl) statusEl.textContent = `Queued "${item.title}". Keep scanning or add all queued books to your shelf.`;
+          } finally {
+            pendingIsbnSet.delete(isbn);
+            renderScanQueue();
+          }
+        }
+      } finally {
+        isProcessingIsbnQueue = false;
+        renderScanQueue();
+      }
+    }
+
+    function renderScanQueue() {
+      const box = document.getElementById('scanQueue');
+      if (!box) return;
+
+      const busy = isProcessingIsbnQueue || pendingIsbnLookups.length > 0;
+      const queueItems = queuedScanBooks.map(book => `
+        <li>${escapeHtml(book.title)} — ${escapeHtml(book.author)}</li>
+      `).join('');
+
+      box.innerHTML = `
+        <div style="font-size:.84rem;color:var(--muted)">
+          <strong>${queuedScanBooks.length} book(s) ready to add</strong>
+          ${queueItems ? `<ul style="margin:6px 0;padding-left:20px">${queueItems}</ul>` : ''}
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            onclick="addScannedBooks()"
+            ${!queuedScanBooks.length || busy ? 'disabled' : ''}
+          >Add all scanned books</button>
+        </div>`;
+    }
+
+    function addScannedBooks() {
+      if (!queuedScanBooks.length || isProcessingIsbnQueue || pendingIsbnLookups.length) return;
+
+      const additions = queuedScanBooks;
+      const previousBooks = books;
+      books = [...books, ...additions];
+      if (!saveBooks()) {
+        books = previousBooks;
+        return;
+      }
+
+      queuedScanBooks = [];
+      recState.selectedSeed = null;
+      renderScanQueue();
+      const statusEl = document.getElementById('scannerStatus');
+      if (statusEl) statusEl.textContent = `Added ${additions.length} book(s) to your shelf.`;
+    }
+
     function renderAddTab() {
       const defaultColor = autoSpineHex('new-book-' + books.length);
       return `
@@ -1484,6 +1610,7 @@
             <div id="qrReader"></div>
           </div>
           <div id="scannerStatus" class="scanner-status">Scan the back-cover barcode or search by title, author, or ISBN.</div>
+          <div id="scanQueue" style="margin-top:10px" aria-live="polite"></div>
 
           <div style="display:flex; gap:8px; margin-top:10px;">
             <input type="search" id="olQuery" placeholder="Title, author, or ISBN..." />
@@ -1512,6 +1639,20 @@
                 <label for="addSeriesNum">Book #</label>
                 <input type="number" step="0.5" id="addSeriesNum" placeholder="1" />
               </div>
+            </div>
+            <div class="form-row-2">
+              <div>
+                <label for="addIsbn">ISBN</label>
+                <input id="addIsbn" type="text" inputmode="numeric" placeholder="ISBN-10 or ISBN-13" />
+              </div>
+              <div>
+                <label for="addYear">Publication year</label>
+                <input id="addYear" type="text" placeholder="e.g. 2024" />
+              </div>
+            </div>
+            <div>
+              <label for="addPublisher">Publisher</label>
+              <input id="addPublisher" type="text" placeholder="Publisher name" />
             </div>
             <div class="form-row-3">
               <div>
@@ -1550,15 +1691,46 @@
     function renderBackupTab() {
       return `
         <div class="panel-card">
-          <h2 style="font-size:1.05rem; margin:0 0 6px;">Protect Your Bookshelf Data</h2>
-          <p style="font-size:0.86rem; color:var(--muted); margin:0 0 14px;">
-            Your books are saved locally on this device. Because iOS Safari can occasionally clear offline site data if an app goes unused, export a backup file to your iPhone Files app after adding new books.
+          <h2>Protect Your Bookshelf</h2>
+          <p style="color:var(--muted)">
+            Your bookshelf is stored in this browser. Export a backup regularly
+            so you can recover it or move it to another device.
           </p>
-          <div style="display:grid; gap:10px;">
-            <button class="btn" type="button" onclick="exportJson()">⬇️ Export Bookshelf Backup (.json)</button>
-            <label class="btn btn-secondary" style="cursor:pointer; text-align:center;">
-              ⬆️ Restore from Backup (.json)
-              <input type="file" accept=".json,application/json" style="display:none;" onchange="importJson(event)" />
+          <div style="display:grid;gap:10px">
+            <button class="btn" type="button" onclick="exportJson()">
+              Export backup
+            </button>
+
+            <label for="importMode">Restore method</label>
+            <select id="importMode">
+              <option value="merge">Merge into my current shelf</option>
+              <option value="replace">Replace my current shelf</option>
+            </select>
+
+            <label class="btn btn-secondary" style="cursor:pointer;text-align:center">
+              Choose backup file
+              <input
+                type="file"
+                accept=".json,application/json"
+                style="display:none"
+                onchange="importJson(event)"
+              />
+            </label>
+
+            <label for="goodreadsCsv">Import Goodreads library (CSV)</label>
+            <p style="color:var(--muted);margin:0">
+              Imports titles, authors, ISBNs, publisher, year, and page count.
+              Series is detected when Goodreads includes it in the title or CSV columns.
+            </p>
+            <label class="btn btn-secondary" style="cursor:pointer;text-align:center">
+              Choose Goodreads CSV
+              <input
+                id="goodreadsCsv"
+                type="file"
+                accept=".csv,text/csv"
+                style="display:none"
+                onchange="importGoodreadsCsv(event)"
+              />
             </label>
           </div>
         </div>
@@ -1576,6 +1748,7 @@
       else if (activeTab === 'add') main.innerHTML = renderAddTab();
       else if (activeTab === 'backup') main.innerHTML = renderBackupTab();
 
+      if (activeTab === 'add') renderScanQueue();
       updateStats();
     }
 
@@ -1593,69 +1766,160 @@
     }
 
     async function searchOpenLibrary(autoPickFirst = false) {
-      const q = document.getElementById('olQuery').value.trim();
+      const query = document.getElementById('olQuery')?.value.trim();
       const box = document.getElementById('olResults');
-      if (!q) return;
-      box.innerHTML = `<div style="font-size:0.84rem; color:var(--muted); padding:6px;">Searching Open Library...</div>`;
+      if (!query || !box) return [];
 
-      const isIsbn = /^[0-9]{10,13}$/.test(q.replace(/[^0-9]/g, ''));
-      const queryParam = isIsbn ? `isbn=${encodeURIComponent(q.replace(/[^0-9]/g, ''))}` : `q=${encodeURIComponent(q)}`;
+      box.innerHTML = `
+        <div style="font-size:.84rem;color:var(--muted);padding:6px">
+          Searching Open Library…
+        </div>`;
+
+      const digits = query.replace(/[^0-9X]/gi, '');
+      const isIsbn = /^(?:\d{10}|\d{13})$/.test(digits);
+      const params = new URLSearchParams({
+        limit: '10',
+        fields: 'key,title,subtitle,author_name,cover_i,isbn,number_of_pages_median,first_publish_year,publish_date,publisher,series,subject'
+      });
+
+      if (isIsbn) params.set('isbn', digits);
+      else params.set('q', query);
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
 
       try {
-        const res = await fetch(`https://openlibrary.org/search.json?${queryParam}&limit=8`);
-        const data = await res.json();
-        if (!data.docs || !data.docs.length) {
-          box.innerHTML = `<div style="font-size:0.84rem; color:var(--muted); padding:6px;">No matches found for "${escapeHtml(q)}". Try searching by book title instead, or enter details manually below.</div>`;
-          return;
+        const response = await fetch(
+          `https://openlibrary.org/search.json?${params}`,
+          { signal: controller.signal }
+        );
+
+        if (!response.ok) {
+          throw new Error(`Open Library returned ${response.status}.`);
         }
 
-        window._olCache = data.docs.map(doc => {
-          const cleanIsbn = isIsbn ? q.replace(/[^0-9]/g, '') : (doc.isbn && doc.isbn[0]);
-          const coverUrl = doc.cover_i
-            ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
-            : (cleanIsbn ? `https://covers.openlibrary.org/b/isbn/${cleanIsbn}-M.jpg` : '');
-          const subjects = (doc.subject || []).slice(0, 3).join(', ');
-          return {
-            title: doc.title || '',
-            author: (doc.author_name && doc.author_name[0]) || '',
-            cover: coverUrl,
-            pages: doc.number_of_pages_median || '',
-            subjects
-          };
-        });
+        const data = await response.json();
+        const seen = new Set();
 
-        box.innerHTML = window._olCache.map((item, idx) => `
-          <div class="ol-item" onclick="pickOlResult(${idx})">
-            ${item.cover ? `<img src="${escapeHtml(item.cover)}" alt="" />` : `<div style="width:38px;height:56px;background:#1a1614;border-radius:4px;"></div>`}
-            <div style="min-width:0; flex:1;">
-              <div style="font-size:0.86rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.title)}</div>
-              <div style="font-size:0.76rem; color:var(--muted);">${escapeHtml(item.author)}${item.pages ? ` • ${item.pages} pp` : ''}</div>
-            </div>
-            <span style="font-size:0.75rem; color:var(--accent); font-weight:700;">Use</span>
-          </div>
+        window._olCache = (data.docs || [])
+          .map(doc => {
+            const baseTitle = String(doc.title || '').trim();
+            const subtitle = String(doc.subtitle || '').trim();
+            const title = subtitle && !baseTitle.toLowerCase().includes(subtitle.toLowerCase())
+              ? `${baseTitle}: ${subtitle}`
+              : baseTitle;
+            const author = (doc.author_name || []).map(name => String(name).trim()).filter(Boolean).join(', ');
+            const isbn = String(doc.isbn?.[0] || (isIsbn ? digits : ''));
+            const series = Array.isArray(doc.series)
+              ? String(doc.series[0] || '').trim()
+              : String(doc.series || '').trim();
+            const subjects = (Array.isArray(doc.subject) ? doc.subject : []).slice(0, 5).join(', ');
+
+            if (!title || !author) return null;
+
+            const key = `${normalizeTitle(title)}|${normalizeTitle(author)}`;
+            if (seen.has(key)) return null;
+            seen.add(key);
+
+            return {
+              title,
+              author,
+              isbn,
+              series,
+              seriesNum: null,
+              subjects,
+              pages: Number(doc.number_of_pages_median) || null,
+              year: doc.first_publish_year || (Array.isArray(doc.publish_date) ? doc.publish_date[0] : '') || '',
+              publisher: doc.publisher?.[0] || '',
+              cover: doc.cover_i
+                ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
+                : (isbn
+                  ? `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(isbn)}-M.jpg`
+                  : '')
+            };
+          })
+          .filter(Boolean);
+
+        if (!window._olCache.length) {
+          box.innerHTML = `
+            <div style="font-size:.84rem;color:var(--muted);padding:6px">
+              No matches found. Try a shorter title or enter the details manually.
+            </div>`;
+          return [];
+        }
+
+        box.innerHTML = window._olCache.map((item, index) => `
+          <button
+            type="button"
+            class="ol-item"
+            onclick="pickOlResult(${index})"
+            style="width:100%;text-align:left;color:inherit;font:inherit"
+          >
+            ${item.cover
+              ? `<img src="${escapeHtml(item.cover)}" alt="" loading="lazy"
+                   onerror="this.style.visibility='hidden'">`
+              : `<div style="width:38px;height:56px;flex-shrink:0"></div>`}
+            <span style="min-width:0;flex:1">
+              <strong>${escapeHtml(item.title)}</strong><br>
+              <small>${escapeHtml(item.author)}
+                ${item.year ? ` · ${escapeHtml(item.year)}` : ''}
+                ${item.pages ? ` · ${item.pages} pages` : ''}
+              </small><br>
+              <small style="color:var(--muted)">
+                ${item.series ? `${escapeHtml(item.series)} · ` : ''}
+                ${item.subjects ? `${escapeHtml(item.subjects)} · ` : ''}
+                ${escapeHtml(item.publisher)}
+                ${item.isbn ? ` · ISBN ${escapeHtml(item.isbn)}` : ''}
+              </small>
+            </span>
+            <span style="color:var(--accent);font-weight:700">Use</span>
+          </button>
         `).join('');
 
-        if (autoPickFirst && window._olCache.length > 0) {
+        if (autoPickFirst) {
           pickOlResult(0);
           const statusEl = document.getElementById('scannerStatus');
           if (statusEl) statusEl.textContent = `Loaded "${window._olCache[0].title}" — add Series Name / Book # below if needed.`;
         }
+        return window._olCache;
       } catch (err) {
-        box.innerHTML = `<div style="font-size:0.84rem; color:#ff8b87; padding:6px;">Search failed—check internet connection or enter details manually below.</div>`;
+        const message = err.name === 'AbortError'
+          ? 'The search timed out. Try again or enter the details manually.'
+          : 'Open Library could not be reached. Check your connection or enter the details manually.';
+
+        box.innerHTML = `
+          <div style="font-size:.84rem;color:#ff8b87;padding:6px">
+            ${message}
+          </div>`;
+        return [];
+      } finally {
+        clearTimeout(timeout);
       }
     }
 
-    function pickOlResult(idx) {
-      const item = window._olCache && window._olCache[idx];
+    function pickOlResult(index) {
+      const item = window._olCache?.[index];
       if (!item) return;
+
       document.getElementById('addTitle').value = item.title;
       document.getElementById('addAuthor').value = item.author;
-      document.getElementById('addCover').value = item.cover;
+      document.getElementById('addCover').value = item.cover || '';
+      document.getElementById('addSeries').value = item.series || '';
+      document.getElementById('addSeriesNum').value = item.seriesNum ?? '';
+
       if (item.pages) document.getElementById('addPages').value = item.pages;
-      document.getElementById('addSpineColor').value = autoSpineHex(item.title);
-      if (item.subjects && !document.getElementById('addNotes').value) {
-        document.getElementById('addNotes').value = item.subjects;
+      if (document.getElementById('addIsbn')) {
+        document.getElementById('addIsbn').value = item.isbn || '';
       }
+      if (document.getElementById('addYear')) {
+        document.getElementById('addYear').value = item.year || '';
+      }
+      if (document.getElementById('addPublisher')) {
+        document.getElementById('addPublisher').value = item.publisher || '';
+      }
+      document.getElementById('addNotes').value = item.subjects || '';
+
+      document.getElementById('addSpineColor').value = autoSpineHex(item.title);
     }
 
     function handleAddBook(e) {
@@ -1674,6 +1938,9 @@
         pages: pagesVal ? parseInt(pagesVal, 10) : null,
         spineColor: document.getElementById('addSpineColor').value || autoSpineHex(titleVal),
         cover: document.getElementById('addCover').value.trim(),
+        isbn: document.getElementById('addIsbn')?.value.trim() || '',
+        year: document.getElementById('addYear')?.value.trim() || '',
+        publisher: document.getElementById('addPublisher')?.value.trim() || '',
         notes: document.getElementById('addNotes').value.trim()
       };
       books.push(newBook);
@@ -1742,8 +2009,21 @@
       render();
     });
 
+    function makeBackupObject() {
+      return {
+        app: 'my-bookshelf',
+        formatVersion: 1,
+        exportedAt: new Date().toISOString(),
+        books,
+        prefs
+      };
+    }
+
     function exportJson() {
-      const blob = new Blob([JSON.stringify(books, null, 2)], { type: 'application/json' });
+      const blob = new Blob(
+        [JSON.stringify(makeBackupObject(), null, 2)],
+        { type: 'application/json' }
+      );
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1751,29 +2031,295 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    function importJson(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = e => {
-        try {
-          const parsed = JSON.parse(e.target.result);
-          if (!Array.isArray(parsed)) throw new Error('Invalid backup format');
-          books = parsed;
-          recState.selectedSeed = null;
-          saveBooks();
-          activeTab = 'shelf';
-          updateNavButtons();
-          render();
-          alert(`Restored ${books.length} books!`);
-        } catch (err) {
-          alert('Could not read that JSON backup file.');
-        }
+    function validateBackupBook(book, index) {
+      const statuses = new Set(['unread', 'reading', 'finished', 'wishlist']);
+
+      if (!book || typeof book !== 'object' || Array.isArray(book)) {
+        throw new Error(`Book ${index + 1} is not a valid book entry.`);
+      }
+
+      const title = String(book.title || '').trim();
+      const author = String(book.author || '').trim();
+
+      if (!title || !author || title.length > 500 || author.length > 300) {
+        throw new Error(`Book ${index + 1} needs a valid title and author.`);
+      }
+
+      const cover = String(book.cover || '');
+      if (cover && !/^https?:\/\//i.test(cover)) {
+        throw new Error(`Book "${title}" has an invalid cover URL.`);
+      }
+
+      return {
+        id: String(book.id || `imported-${Date.now()}-${index}`),
+        title,
+        author,
+        series: String(book.series || '').slice(0, 300),
+        seriesNum: Number.isFinite(Number(book.seriesNum))
+          ? Number(book.seriesNum)
+          : null,
+        status: statuses.has(book.status) ? book.status : 'unread',
+        rating: Math.max(0, Math.min(5, Number(book.rating) || 0)),
+        pages: Math.max(0, Math.min(5000, parseInt(book.pages, 10) || 0)) || null,
+        spineColor: /^#[0-9a-f]{6}$/i.test(book.spineColor || '')
+          ? book.spineColor
+          : autoSpineHex(title),
+        cover,
+        notes: String(book.notes || '').slice(0, 5000),
+        isbn: String(book.isbn || '').slice(0, 20),
+        publisher: String(book.publisher || '').slice(0, 300),
+        year: String(book.year || '').slice(0, 20)
       };
-      reader.readAsText(file);
+    }
+
+    function normalizeImportedBooks(parsed) {
+      const source = Array.isArray(parsed) ? parsed : parsed?.books;
+
+      if (!Array.isArray(source)) {
+        throw new Error('This file does not contain a bookshelf backup.');
+      }
+      if (source.length > 20000) {
+        throw new Error('This backup contains too many books to import.');
+      }
+
+      const imported = source.map(validateBackupBook);
+      const ids = new Set();
+
+      for (const book of imported) {
+        if (ids.has(book.id)) {
+          throw new Error(`The backup contains duplicate book IDs (${book.id}).`);
+        }
+        ids.add(book.id);
+      }
+
+      return imported;
+    }
+
+    function bookIdentity(book) {
+      return `${normalizeTitle(book.title)}|${normalizeTitle(book.author)}`;
+    }
+
+    function parseCsv(text) {
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        if (inQuotes) {
+          if (char === '"' && text[i + 1] === '"') {
+            field += '"';
+            i++;
+          } else if (char === '"') {
+            inQuotes = false;
+          } else {
+            field += char;
+          }
+        } else if (char === '"' && !field.length) {
+          inQuotes = true;
+        } else if (char === ',') {
+          row.push(field);
+          field = '';
+        } else if (char === '\n' || char === '\r') {
+          if (char === '\r' && text[i + 1] === '\n') i++;
+          row.push(field);
+          if (row.some(value => value.trim())) rows.push(row);
+          row = [];
+          field = '';
+        } else {
+          field += char;
+        }
+      }
+
+      if (inQuotes) throw new Error('The CSV has an unterminated quoted field.');
+      row.push(field);
+      if (row.some(value => value.trim())) rows.push(row);
+
+      if (rows.length < 2) throw new Error('The CSV does not contain any book rows.');
+      const headers = rows.shift().map(header => header.replace(/^\uFEFF/, '').trim().toLowerCase());
+      return rows.map(values => Object.fromEntries(
+        headers.map((header, index) => [header, (values[index] || '').trim()])
+      ));
+    }
+
+    function cleanGoodreadsValue(value) {
+      return String(value || '')
+        .trim()
+        .replace(/^="([\s\S]*)"$/, '$1')
+        .replace(/^="|^"|"$/g, '')
+        .trim();
+    }
+
+    function getCsvValue(row, ...names) {
+      for (const name of names) {
+        const value = cleanGoodreadsValue(row[name.toLowerCase()]);
+        if (value) return value;
+      }
+      return '';
+    }
+
+    function parseGoodreadsSeries(title, row) {
+      let cleanTitle = title;
+      let series = getCsvValue(row, 'series', 'series name');
+      let seriesNumText = getCsvValue(row, 'series number', 'series position', 'series #');
+      const suffix = title.match(/\s+\(([^()]*)\)\s*$/);
+
+      if (suffix) {
+        const details = suffix[1];
+        const match = details.match(/^(.*?)(?:,\s*|\s+)(?:#|book\s*)\s*(\d+(?:\.\d+)?)\s*$/i);
+        if (match) {
+          cleanTitle = title.slice(0, suffix.index).trim();
+          if (!series) series = match[1].trim();
+          if (!seriesNumText) seriesNumText = match[2];
+        }
+      }
+
+      const seriesNumMatch = seriesNumText.match(/\d+(?:\.\d+)?/);
+      const seriesNum = seriesNumMatch ? Number.parseFloat(seriesNumMatch[0]) : NaN;
+      return {
+        title: cleanTitle || title,
+        series: series.slice(0, 300),
+        seriesNum: Number.isFinite(seriesNum) ? seriesNum : null
+      };
+    }
+
+    async function importGoodreadsCsv(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      try {
+        if (file.size > 20 * 1024 * 1024) {
+          throw new Error('That CSV is larger than 20 MB.');
+        }
+
+        const rows = parseCsv(await file.text());
+        if (!rows[0] || !Object.hasOwn(rows[0], 'title') || !Object.hasOwn(rows[0], 'author')) {
+          throw new Error('This does not look like a Goodreads export (Title and Author columns are required).');
+        }
+        if (rows.length > 20000) {
+          throw new Error('This CSV contains too many book rows to import.');
+        }
+
+        const existing = new Set(books.map(bookIdentity));
+        const additions = [];
+        let skipped = 0;
+        let seriesCount = 0;
+
+        for (const row of rows) {
+          const rawTitle = getCsvValue(row, 'title');
+          const author = getCsvValue(row, 'author');
+          if (!rawTitle || !author) {
+            skipped++;
+            continue;
+          }
+
+          const parsed = parseGoodreadsSeries(rawTitle, row);
+          const identity = bookIdentity({ title: parsed.title, author });
+          if (existing.has(identity)) {
+            skipped++;
+            continue;
+          }
+          existing.add(identity);
+
+          const isbn = getCsvValue(row, 'isbn13', 'isbn').replace(/[^0-9X]/gi, '').slice(0, 20);
+          const pages = Number.parseInt(getCsvValue(row, 'number of pages', 'pages'), 10);
+          const year = getCsvValue(row, 'year published', 'original publication year', 'publication year');
+          const publisher = getCsvValue(row, 'publisher');
+          const additionalAuthors = getCsvValue(row, 'additional authors');
+          const fullAuthor = additionalAuthors && !author.includes(additionalAuthors)
+            ? `${author}, ${additionalAuthors}`
+            : author;
+
+          additions.push({
+            id: `goodreads-${Date.now()}-${additions.length}`,
+            title: parsed.title.slice(0, 500),
+            author: fullAuthor.slice(0, 300),
+            series: parsed.series,
+            seriesNum: parsed.seriesNum,
+            status: 'unread',
+            rating: 0,
+            pages: Number.isFinite(pages) && pages > 0 ? Math.min(pages, 5000) : null,
+            spineColor: autoSpineHex(parsed.title),
+            cover: isbn ? `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(isbn)}-M.jpg` : '',
+            notes: '',
+            isbn,
+            publisher: publisher.slice(0, 300),
+            year: year.slice(0, 20)
+          });
+          if (parsed.series) seriesCount++;
+        }
+
+        if (!additions.length) {
+          alert(`No new books to import. ${skipped} row(s) were skipped as duplicates or incomplete.`);
+          return;
+        }
+
+        const previousBooks = books;
+        books = [...books, ...additions];
+        if (!saveBooks()) {
+          books = previousBooks;
+          return;
+        }
+
+        recState.selectedSeed = null;
+        render();
+        alert(`Imported ${additions.length} book(s), including ${seriesCount} with series details. Skipped ${skipped} duplicate or incomplete row(s).`);
+      } catch (error) {
+        alert(`Goodreads import failed: ${error.message || 'The CSV file could not be read.'}`);
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    async function importJson(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      try {
+        if (file.size > 20 * 1024 * 1024) {
+          throw new Error('That backup is larger than 20 MB.');
+        }
+
+        const parsed = JSON.parse(await file.text());
+        const incoming = normalizeImportedBooks(parsed);
+        const mode = document.getElementById('importMode')?.value || 'merge';
+
+        if (mode === 'replace') {
+          const confirmed = confirm(
+            `Replace your current ${books.length} books with ${incoming.length} books from this backup?`
+          );
+          if (!confirmed) return;
+
+          books = incoming;
+          if (parsed && !Array.isArray(parsed) && parsed.prefs) {
+            prefs = { ...prefs, ...parsed.prefs };
+            savePrefs();
+          }
+        } else {
+          const existing = new Set(books.map(bookIdentity));
+          const additions = incoming.filter(book => !existing.has(bookIdentity(book)));
+
+          if (!additions.length) {
+            alert('No new books to merge. Your current shelf was not changed.');
+            return;
+          }
+
+          books = [...books, ...additions];
+          alert(`Added ${additions.length} new book(s). Existing books were kept.`);
+        }
+
+        recState.selectedSeed = null;
+        saveBooks();
+        render();
+      } catch (error) {
+        alert(`Import failed: ${error.message || 'The file could not be read.'}`);
+      } finally {
+        event.target.value = '';
+      }
     }
 
     function updateNavButtons() {
@@ -1801,6 +2347,15 @@
 
     document.body.setAttribute('data-theme', prefs.theme || 'oak');
     render();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js').catch(error => {
+          console.warn('Offline support could not be registered:', error);
+        });
+      });
+    }
   </script>
 </body>
 </html>
